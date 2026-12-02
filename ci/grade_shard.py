@@ -49,5 +49,15 @@ for t in tasks:
         print("RESULT %-46s score=%s status=%-22s passed=%s/%s missing=%s"
               % (t, d.get("score"), d.get("status"), d.get("passed"), d.get("must"),
                  d.get("missing_count")), flush=True)
+        if d.get("status") in ("AGENT_FAILED_BUILD", "AGENT_FAILED_TO_APPLY_PATCH",
+                               "INFRA_TEST_PATCH_FAILED"):
+            gate = RUNS / f"{t}.buildgate0.log"
+            src = gate if gate.exists() else (RUNS / "logs" / f"{t}.prepare.log")
+            if src.exists():
+                tail = src.read_text(errors="replace").splitlines()[-30:]
+                print(f"---- {src.name} tail ----", flush=True)
+                for line in tail:
+                    print("   " + line[:200], flush=True)
     except Exception as e:
         print(f"RESULT {t} UNREADABLE {e}", flush=True)
+
