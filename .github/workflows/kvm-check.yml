@@ -1,0 +1,37 @@
+name: kvm-check
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Hardware and virtualization
+        run: |
+          echo "== cpu"; nproc; grep -m1 'model name' /proc/cpuinfo
+          echo "== mem"; free -g | head -2
+          echo "== virt flags"; egrep -c '(vmx|svm)' /proc/cpuinfo || true
+          echo "== /dev/kvm before"; ls -l /dev/kvm || echo "MISSING"
+          echo "== group"; id
+      - name: Enable /dev/kvm
+        run: |
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+          ls -l /dev/kvm || echo "STILL MISSING"
+      - name: KVM self test
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cpu-checker >/dev/null 2>&1 || true
+          kvm-ok || true
+      - name: Boot an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            echo "== adb devices"; adb devices
+            echo "== boot prop"; adb shell getprop sys.boot_completed
+            echo "== kvm in use"; ls -l /dev/kvm
