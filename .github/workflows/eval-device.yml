@@ -1,0 +1,122 @@
+name: eval-device
+
+# Grade the device-required tasks of the public Android benchmark on GitHub-hosted
+# runners, which expose /dev/kvm.  The benchmark itself is cloned at run time from
+# its public upstream, so no benchmark data lives in this repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_kind:
+        description: "which patch to grade (golden = reference solution = validation run)"
+        type: choice
+        options: [golden]
+        default: golden
+      shard_count:
+        description: "max parallel shards"
+        default: "20"
+      tasks_per_shard:
+        description: "tasks per shard (keep each job well under 6h)"
+        default: "3"
+      only:
+        description: "optional comma-separated task ids"
+        default: ""
+
+concurrency:
+  group: eval-device-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      indices: ${{ steps.plan.outputs.indices }}
+      count: ${{ steps.plan.outputs.count }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone benchmark
+        run: git clone --depth 1 https://github.com/android-bench/android-bench.git bench
+      - name: Plan shards
+        id: plan
+        env:
+          TASKS_PER_SHARD: ${{ github.event.inputs.tasks_per_shard }}
+          SHARD_COUNT: ${{ github.event.inputs.shard_count }}
+          ONLY: ${{ github.event.inputs.only }}
+        run: |
+          pip install --quiet pyyaml
+          python3 ci/plan.py bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matrix
+          path: matrix.json
+          retention-days: 7
+
+  eval:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        index: ${{ fromJson(needs.plan.outputs.indices) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download plan
+        uses: actions/download-artifact@v4
+        with:
+          name: matrix
+
+      - name: JDK toolchains (11 / 17 / 21)
+        run: |
+          sudo mkdir -p /opt/jdks
+          for v in 11 17 21; do
+            src=$(ls -d /usr/lib/jvm/*"$v"* 2>/dev/null | head -1)
+            if [ -n "$src" ]; then sudo ln -sfn "$src" "/opt/jdks/jdk$v"; fi
+          done
+          ls -l /opt/jdks
+          /opt/jdks/jdk17/bin/java -version
+
+      - name: Clone benchmark
+        run: git clone --depth 1 https://github.com/android-bench/android-bench.git bench
+
+      - name: Python deps
+        run: pip install --quiet pyyaml
+
+      - name: Grade shard ${{ matrix.index }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ME_BENCH: ${{ github.workspace }}/bench
+          ME_WORK: ${{ github.workspace }}/work
+          ME_RUNS: ${{ github.workspace }}/runs
+          ME_SDK: /usr/local/lib/android/sdk
+          ME_JDKS: /opt/jdks
+          ME_ANDROID_SERIAL: emulator-5554
+          ME_GRADLE_WORKERS: "4"
+          JAVA_HOME: /opt/jdks/jdk17
+          PATCH_KIND: ${{ github.event.inputs.patch_kind }}
+          SHARD_INDEX: ${{ matrix.index }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            set -u
+            ls -l /dev/kvm || true
+            adb devices
+            python3 ci/grade_shard.py
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-shard-${{ matrix.index }}
+          path: |
+            runs/*.result.json
+            runs/logs/*.prepare.log
+          retention-days: 14
+          if-no-files-found: warn
