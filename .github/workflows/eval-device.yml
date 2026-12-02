@@ -85,6 +85,14 @@ jobs:
       - name: Python deps
         run: pip install --quiet pyyaml
 
+      - name: Enable /dev/kvm
+        # the device node exists on hosted runners but is root:kvm 660, so the
+        # emulator falls back to software mode and refuses to start without this
+        run: |
+          ls -l /dev/kvm
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+
       - name: Grade shard ${{ matrix.index }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
