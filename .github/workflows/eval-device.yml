@@ -10,7 +10,7 @@ on:
       patch_kind:
         description: "which patch to grade (golden = reference solution = validation run)"
         type: choice
-        options: [golden]
+        options: [golden, agent]
         default: golden
       shard_count:
         description: "max parallel shards"
