@@ -26,10 +26,23 @@ if idx >= len(shards):
 tasks = shards[idx]
 patch_kind = os.environ.get("PATCH_KIND", "golden")
 bench = pathlib.Path(os.environ["ME_BENCH"])
+
+# "agent" patches come from the model runs (bundled in patches.json, produced on the
+# cluster); "golden" patches are the benchmark's own reference solution.
+agent_patches = {}
+if patch_kind == "agent":
+    agent_patches = json.loads((REPO / "patches.json").read_text())
+    patch_dir = RUNS / "patches"
+    patch_dir.mkdir(parents=True, exist_ok=True)
+
 print(f"=== shard {idx}: {len(tasks)} tasks: {tasks}", flush=True)
 
 for t in tasks:
-    patch = bench / "dataset" / "tasks" / t / f"{patch_kind}.patch"
+    if patch_kind == "agent":
+        patch = patch_dir / f"{t}.patch"
+        patch.write_text(agent_patches.get(t, ""))
+    else:
+        patch = bench / "dataset" / "tasks" / t / f"{patch_kind}.patch"
     size = patch.stat().st_size if patch.exists() else 0
     print(f"--- {t}  patch={size}B", flush=True)
 
