@@ -32,7 +32,7 @@ jobs:
         id: plan
         env:
           ONLY: ${{ github.event.inputs.only }}
-        run: python3 ci/uibench/plan.py
+        run: python3 ci/uibench/plan.py >> "$GITHUB_OUTPUT"
 
   eval:
     needs: plan
