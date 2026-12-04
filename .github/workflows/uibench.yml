@@ -136,5 +136,6 @@ jobs:
             runs/*.json
             runs/*.build.log
             runs/*.logcat.txt
+            runs/*.crash.txt
           retention-days: 14
           if-no-files-found: warn
