@@ -118,6 +118,9 @@ jobs:
           script: |
             set -u
             adb devices
+            adb shell settings put secure immersive_mode_confirmations confirmed || true
+            adb shell settings put system screen_off_timeout 2147483647 || true
+            adb shell svc power stayon true || true
             python3 ci/uibench/grade.py
 
       - name: Upload results
