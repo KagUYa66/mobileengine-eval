@@ -53,13 +53,17 @@ def gradle_env():
     env["GRADLE_USER_HOME"] = env.get("GRADLE_USER_HOME", str(pathlib.Path.home() / ".gradle"))
     guh = pathlib.Path(env["GRADLE_USER_HOME"])
     guh.mkdir(parents=True, exist_ok=True)
-    (guh / "gradle.properties").write_text("ksp.incremental=false\n")
-    initd = pathlib.Path(env["GRADLE_USER_HOME"]) / "init.d"
-    initd.mkdir(parents=True, exist_ok=True)
-    (initd / "duolingo.gradle").write_text(
-        "allprojects { configurations.all { resolutionStrategy.eachDependency { d ->\n"
-        "  if (d.requested.group == 'com.github.duolingo' && d.requested.name == 'rtl-viewpager')\n"
-        "    d.useVersion('v2.0.0') } } }\n")
+    # Both fixes are app-specific: a global init script forces configuration
+    # realization in every project and breaks some AGP modules.
+    if APP == "gallery":
+        (guh / "gradle.properties").write_text("ksp.incremental=false\n")
+    if APP == "calendar":
+        initd = guh / "init.d"
+        initd.mkdir(parents=True, exist_ok=True)
+        (initd / "duolingo.gradle").write_text(
+            "allprojects { configurations.all { resolutionStrategy.eachDependency { d ->\n"
+            "  if (d.requested.group == 'com.github.duolingo' && d.requested.name == 'rtl-viewpager')\n"
+            "    d.useVersion('v2.0.0') } } }\n")
     return env
 
 
