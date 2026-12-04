@@ -51,9 +51,9 @@ def gradle_env():
     env.setdefault("ANDROID_HOME", "/usr/local/lib/android/sdk")
     env.setdefault("ANDROID_SDK_ROOT", env["ANDROID_HOME"])
     env["GRADLE_USER_HOME"] = env.get("GRADLE_USER_HOME", str(pathlib.Path.home() / ".gradle"))
-    (pathlib.Path(env["GRADLE_USER_HOME"]) / "gradle.properties").write_text(
-        "ksp.incremental=false
-")
+    guh = pathlib.Path(env["GRADLE_USER_HOME"])
+    guh.mkdir(parents=True, exist_ok=True)
+    (guh / "gradle.properties").write_text("ksp.incremental=false\n")
     initd = pathlib.Path(env["GRADLE_USER_HOME"]) / "init.d"
     initd.mkdir(parents=True, exist_ok=True)
     (initd / "duolingo.gradle").write_text(
