@@ -136,6 +136,11 @@ def main():
             if t.returncode != 0:
                 lg = run(["adb", "-s", SERIAL, "logcat", "-d", "-t", "400"], timeout=120)
                 (OUT / (task + ".logcat.txt")).write_text((lg.stdout or "")[-200000:])
+                wn = run(["adb", "-s", SERIAL, "shell", "dumpsys", "window"], timeout=120)
+                keep = [l for l in (wn.stdout or "").splitlines()
+                        if "mCurrentFocus" in l or "mFocusedApp" in l]
+                (OUT / (task + ".window.txt")).write_text("
+".join(keep))
             rec["detail"] = ((t.stdout or "") + (t.stderr or ""))[-1200:]
             rec["status"] = "ok" if t.returncode == 0 else "test_failed"
         except Exception:  # noqa: BLE001
