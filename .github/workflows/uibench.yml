@@ -94,6 +94,7 @@ jobs:
           git -C work remote add origin "$REPO"
           git -C work fetch -q --depth 1 origin "$COMMIT"
           git -C work checkout -q FETCH_HEAD
+          git -C work submodule update --init --recursive --depth 1 || true
           git -C work log --oneline -1
           echo "JAVA_HOME=/opt/jdks/jdk$JDK" >> $GITHUB_ENV
 
