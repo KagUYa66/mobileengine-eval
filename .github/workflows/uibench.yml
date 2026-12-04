@@ -1,0 +1,130 @@
+name: uibench
+
+# Grade the Android UI benchmark (100 tasks / 16 apps) with GitHub-hosted
+# runners, which expose /dev/kvm.  The benchmark and the agent patches live in
+# the private repo; this public repo only carries the runner.
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_kind:
+        description: "golden = reference solution, agent = model patch"
+        type: choice
+        options: [golden, agent]
+        default: golden
+      only:
+        description: "optional comma-separated app keys (default: all)"
+        default: ""
+
+concurrency:
+  group: uibench-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.plan.outputs.apps }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Plan
+        id: plan
+        env:
+          ONLY: ${{ github.event.inputs.only }}
+        run: python3 ci/uibench/plan.py
+
+  eval:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        app: ${{ fromJson(needs.plan.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout private benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+
+      - name: JDKs
+        run: |
+          sudo mkdir -p /opt/jdks
+          for v in 17 21; do
+            src=$(ls -d /usr/lib/jvm/*"$v"* 2>/dev/null | head -1)
+            if [ -n "$src" ]; then sudo ln -sfn "$src" "/opt/jdks/jdk$v"; fi
+          done
+          ls -l /opt/jdks || true
+
+      - name: SDK
+        run: |
+          yes | "$ME_SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ME_SDK/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-36" "build-tools;35.0.0" "platform-tools" > /dev/null 2>&1 || true
+          ls "$ME_SDK/platforms"
+        env:
+          ME_SDK: /usr/local/lib/android/sdk
+
+      - name: Clone app at base commit
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          python3 - <<'PY' > /tmp/app.env
+          import json, os
+          apps = json.load(open("ci/uibench/apps.json"))
+          a = apps[os.environ["APP"]]
+          print("REPO=%s" % a["repo"])
+          print("COMMIT=%s" % a["commit"])
+          print("JDK=%s" % a["jdk"])
+          PY
+          . /tmp/app.env
+          echo "REPO=$REPO COMMIT=$COMMIT JDK=$JDK"
+          test -d /opt/jdks/jdk$JDK || sudo ln -sfn "$(ls -d /usr/lib/jvm/*"$JDK"* | head -1)" /opt/jdks/jdk$JDK
+          git init -q work
+          git -C work remote add origin "$REPO"
+          git -C work fetch -q --depth 1 origin "$COMMIT"
+          git -C work checkout -q FETCH_HEAD
+          git -C work log --oneline -1
+          echo "JAVA_HOME=/opt/jdks/jdk$JDK" >> $GITHUB_ENV
+
+      - name: Enable /dev/kvm
+        run: |
+          ls -l /dev/kvm || true
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Grade ${{ matrix.app }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP: ${{ matrix.app }}
+          BENCH: ${{ github.workspace }}/bench
+          WORK: ${{ github.workspace }}/work
+          OUT: ${{ github.workspace }}/runs
+          SERIAL: emulator-5554
+          PATCH_KIND: ${{ github.event.inputs.patch_kind }}
+          ME_SDK: /usr/local/lib/android/sdk
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            set -u
+            adb devices
+            python3 ci/uibench/grade.py
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.app }}
+          path: runs/*.json
+          retention-days: 14
+          if-no-files-found: warn

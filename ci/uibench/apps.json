@@ -1,0 +1,230 @@
+{
+ "aegis": {
+  "repo": "https://github.com/beemdevelopment/Aegis",
+  "commit": "d5b5246efee1fa2c0cf2466e3df87a4f8b33a2f8",
+  "gradle": "assembleDebug",
+  "jdk": 17,
+  "tasks": [
+   "aegis-01",
+   "aegis-03",
+   "aegis-04",
+   "aegis-06",
+   "aegis-07",
+   "aegis-08",
+   "aegis-09"
+  ]
+ },
+ "antennapod": {
+  "repo": "https://github.com/AntennaPod/AntennaPod",
+  "commit": "08d5fba29907fdbe2f39e27afaa5b7b5873604a9",
+  "gradle": ":app:assembleFreeDebug",
+  "jdk": 21,
+  "tasks": [
+   "antennapod-01",
+   "antennapod-02",
+   "antennapod-03",
+   "antennapod-04"
+  ]
+ },
+ "calendar": {
+  "repo": "https://github.com/SimpleMobileTools/Simple-Calendar",
+  "commit": "599985c678bd786e024dbd421cfe1708656eea45",
+  "gradle": ":app:assembleCoreDebug",
+  "jdk": 17,
+  "tasks": [
+   "calendar-01",
+   "calendar-02",
+   "calendar-03",
+   "calendar-04",
+   "calendar-05",
+   "calendar-06",
+   "calendar-08"
+  ]
+ },
+ "feeder": {
+  "repo": "https://github.com/nononsenseapps/Feeder",
+  "commit": "adcbe91c72f4514b19da2aa469c7c04e301e655c",
+  "gradle": "assembleDebug",
+  "jdk": 17,
+  "tasks": [
+   "feeder-01",
+   "feeder-04",
+   "feeder-05",
+   "feeder-07"
+  ]
+ },
+ "forecastie": {
+  "repo": "https://github.com/martykan/forecastie",
+  "commit": "9ee55d711c4b12a949486138803c06d169932b2e",
+  "gradle": "assembleDebug",
+  "jdk": 21,
+  "tasks": [
+   "forecastie-01",
+   "forecastie-02",
+   "forecastie-03",
+   "forecastie-05",
+   "forecastie-06",
+   "forecastie-07",
+   "forecastie-08",
+   "forecastie-09"
+  ]
+ },
+ "gallery": {
+  "repo": "https://github.com/FossifyOrg/Gallery",
+  "commit": "bde42f4a055205382bff299a5f06a399bc7da99d",
+  "gradle": "assembleFossDebug",
+  "jdk": 17,
+  "tasks": [
+   "gallery-01",
+   "gallery-02",
+   "gallery-03",
+   "gallery-04",
+   "gallery-05",
+   "gallery-06",
+   "gallery-09"
+  ]
+ },
+ "markor": {
+  "repo": "https://github.com/gsantner/markor",
+  "commit": "8bb06aa88a69adf3ace37d6a65be20073b1ceafd",
+  "gradle": "assembleFlavorDefaultDebug",
+  "jdk": 17,
+  "tasks": [
+   "markor-01",
+   "markor-02",
+   "markor-03",
+   "markor-04",
+   "markor-06",
+   "markor-07",
+   "markor-09"
+  ]
+ },
+ "newpipe": {
+  "repo": "https://github.com/TeamNewPipe/NewPipe",
+  "commit": "b7752edead8229299f8fee45d73b684e78aeff4e",
+  "gradle": ":app:assembleDebug",
+  "jdk": 21,
+  "tasks": [
+   "newpipe-01",
+   "newpipe-02",
+   "newpipe-03",
+   "newpipe-04"
+  ]
+ },
+ "nextcloudnews": {
+  "repo": "https://github.com/nextcloud/news-android",
+  "commit": "1cd9e9fc23a924e427bb656442055ff112da7ceb",
+  "gradle": "assembleOssDebug",
+  "jdk": 21,
+  "tasks": [
+   "nextcloudnews-03",
+   "nextcloudnews-04",
+   "nextcloudnews-05",
+   "nextcloudnews-06",
+   "nextcloudnews-07",
+   "nextcloudnews-08"
+  ]
+ },
+ "notes": {
+  "repo": "https://github.com/FossifyOrg/Notes",
+  "commit": "00f16b0540f5c8c03881a4fa4b4511290dbdb0df",
+  "gradle": "assembleFossDebug",
+  "jdk": 17,
+  "tasks": [
+   "notes-01",
+   "notes-02",
+   "notes-03",
+   "notes-04",
+   "notes-07",
+   "notes-09",
+   "notes-11"
+  ]
+ },
+ "owncloud": {
+  "repo": "https://github.com/owncloud/android",
+  "commit": "6cb485d910048c0a644e34eaa4531ea00de4c3da",
+  "gradle": ":owncloudApp:assembleOriginalDebug",
+  "jdk": 17,
+  "tasks": [
+   "owncloud-02",
+   "owncloud-05",
+   "owncloud-06",
+   "owncloud-07",
+   "owncloud-08"
+  ]
+ },
+ "privacynotes": {
+  "repo": "https://github.com/SecUSo/privacy-friendly-notes",
+  "commit": "2290b5401bff3fcf66a850a8f24721b99b02e3cb",
+  "gradle": ":app:assembleDebug",
+  "jdk": 17,
+  "tasks": [
+   "privacynotes-01",
+   "privacynotes-03",
+   "privacynotes-04",
+   "privacynotes-06",
+   "privacynotes-07",
+   "privacynotes-08",
+   "privacynotes-09"
+  ]
+ },
+ "transistor": {
+  "repo": "https://github.com/y20k/transistor",
+  "commit": "ed184a2bb363e8eda5d9dc2d796d17d9417aa257",
+  "gradle": "assembleDebug",
+  "jdk": 17,
+  "tasks": [
+   "transistor-01",
+   "transistor-02",
+   "transistor-03",
+   "transistor-05",
+   "transistor-06",
+   "transistor-07",
+   "transistor-09"
+  ]
+ },
+ "tusky": {
+  "repo": "https://github.com/tuskyapp/Tusky",
+  "commit": "43ae0bb4556392393a3d759ce42a93f3a003e83a",
+  "gradle": "assembleGreenDebug",
+  "jdk": 21,
+  "tasks": [
+   "tusky-02",
+   "tusky-04",
+   "tusky-05",
+   "tusky-07",
+   "tusky-08"
+  ]
+ },
+ "uhabits": {
+  "repo": "https://github.com/iSoron/uhabits",
+  "commit": "82c1ff287a8ac05321bfa95b61399fa8a2d1da5b",
+  "gradle": ":uhabits-android:assembleDebug",
+  "jdk": 17,
+  "tasks": [
+   "uhabits-01",
+   "uhabits-02",
+   "uhabits-03",
+   "uhabits-04",
+   "uhabits-05",
+   "uhabits-06",
+   "uhabits-08",
+   "uhabits-09"
+  ]
+ },
+ "vinyl": {
+  "repo": "https://github.com/VinylMusicPlayer/VinylMusicPlayer",
+  "commit": "c84e73d5ae130df25b446128f4a02154cad85a3d",
+  "gradle": "assemblePlayStoreDebug",
+  "jdk": 17,
+  "tasks": [
+   "vinyl-01",
+   "vinyl-02",
+   "vinyl-03",
+   "vinyl-04",
+   "vinyl-05",
+   "vinyl-07",
+   "vinyl-08"
+  ]
+ }
+}
