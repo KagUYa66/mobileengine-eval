@@ -42,7 +42,7 @@
   ]
  },
  "feeder": {
-  "repo": "https://github.com/nononsenseapps/Feeder",
+  "repo": "https://github.com/spacecowboy/Feeder.git",
   "commit": "adcbe91c72f4514b19da2aa469c7c04e301e655c",
   "gradle": "assembleDebug",
   "jdk": 17,
