@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import time
+import traceback
 
 HERE = pathlib.Path(__file__).resolve().parent
 APPS = json.loads((HERE / "apps.json").read_text())
@@ -50,6 +51,9 @@ def gradle_env():
     env.setdefault("ANDROID_HOME", "/usr/local/lib/android/sdk")
     env.setdefault("ANDROID_SDK_ROOT", env["ANDROID_HOME"])
     env["GRADLE_USER_HOME"] = env.get("GRADLE_USER_HOME", str(pathlib.Path.home() / ".gradle"))
+    (pathlib.Path(env["GRADLE_USER_HOME"]) / "gradle.properties").write_text(
+        "ksp.incremental=false
+")
     initd = pathlib.Path(env["GRADLE_USER_HOME"]) / "init.d"
     initd.mkdir(parents=True, exist_ok=True)
     (initd / "duolingo.gradle").write_text(
@@ -111,7 +115,7 @@ def main():
             rec["build_seconds"] = round(bdt, 1)
             if b.returncode != 0 or not apk:
                 rec["status"] = "build_failed"
-                rec["detail"] = ((b.stdout or "") + (b.stderr or ""))[-1200:]
+                rec["detail"] = ((b.stdout or "") + (b.stderr or ""))[-6000:]
                 results.append(rec)
                 continue
             inst = run(["adb", "-s", SERIAL, "install", "-r", "-t", "-g", apk], timeout=600)
@@ -125,8 +129,8 @@ def main():
             rec["test_exit"] = t.returncode
             rec["detail"] = ((t.stdout or "") + (t.stderr or ""))[-1200:]
             rec["status"] = "ok" if t.returncode == 0 else "test_failed"
-        except Exception as e:  # noqa: BLE001
-            rec["detail"] = repr(e)[-800:]
+        except Exception:  # noqa: BLE001
+            rec["detail"] = traceback.format_exc()[-3000:]
         finally:
             rec["seconds"] = round(time.time() - t0, 1)
             out = OUT / (task + ".result.json")
