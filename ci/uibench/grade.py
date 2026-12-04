@@ -78,6 +78,10 @@ def newest_apk(since):
 
 def build():
     t0 = time.time()
+    try:
+        os.chmod(WORK / "gradlew", 0o755)
+    except OSError:
+        pass
     cmd = ["./gradlew", cfg["gradle"], "-x", "lint", "--no-daemon",
            "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m",
            "-Pksp.incremental=false"]
@@ -113,9 +117,11 @@ def main():
             run(["git", "-C", str(WORK), "apply", str(patch)])
             b, apk, bdt = build()
             rec["build_seconds"] = round(bdt, 1)
+            build_log = (b.stdout or "") + (b.stderr or "")
+            (OUT / (task + ".build.log")).write_text(build_log[-200000:])
             if b.returncode != 0 or not apk:
                 rec["status"] = "build_failed"
-                rec["detail"] = ((b.stdout or "") + (b.stderr or ""))[-6000:]
+                rec["detail"] = build_log[-6000:]
                 results.append(rec)
                 continue
             inst = run(["adb", "-s", SERIAL, "install", "-r", "-t", "-g", apk], timeout=600)
