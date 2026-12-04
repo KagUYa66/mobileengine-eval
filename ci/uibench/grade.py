@@ -138,6 +138,8 @@ def main():
                      "--serial", SERIAL], timeout=1200)
             rec["test_exit"] = t.returncode
             if t.returncode != 0:
+                cb = run(["adb", "-s", SERIAL, "logcat", "-b", "crash", "-d", "-t", "200"], timeout=120)
+                (OUT / (task + ".crash.txt")).write_text((cb.stdout or "")[-100000:])
                 lg = run(["adb", "-s", SERIAL, "logcat", "-d", "-t", "400"], timeout=120)
                 (OUT / (task + ".logcat.txt")).write_text((lg.stdout or "")[-200000:])
                 wn = run(["adb", "-s", SERIAL, "shell", "dumpsys", "window"], timeout=120)
