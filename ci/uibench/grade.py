@@ -88,8 +88,20 @@ def build():
         pass
     cmd = ["./gradlew", cfg["gradle"], "-x", "lint", "--no-daemon",
            "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m",
+           "-Dorg.gradle.internal.repository.max.retries=5",
+           "-Dorg.gradle.internal.repository.initial.backoff=1000",
            "-Pksp.incremental=false"]
-    p = run(cmd, cwd=str(WORK), env=gradle_env(), timeout=3000)
+    # Maven Central rate-limits the shared GitHub runner IPs (HTTP 429) and
+    # that surfaces as "Could not resolve ... classpath", indistinguishable at
+    # a glance from a real build break.  Retry those, and only those.
+    for attempt in range(3):
+        p = run(cmd, cwd=str(WORK), env=gradle_env(), timeout=3000)
+        blob = (p.stdout or "") + (p.stderr or "")
+        transient = ("429" in blob or "Too Many Requests" in blob
+                     or "Connection reset" in blob or "Read timed out" in blob)
+        if p.returncode == 0 or not transient or attempt == 2:
+            break
+        time.sleep(30 * (attempt + 1))
     return p, newest_apk(t0), time.time() - t0
 
 
