@@ -17,7 +17,10 @@ on:
         default: ""
 
 concurrency:
-  group: uibench-${{ github.ref }}
+  # GitHub keeps only ONE pending run per group: with a single group, dispatching
+  # app-by-app cancels all but the last one.  Keying on the app list makes each
+  # app's grading independent so the pipeline can dispatch them as they finish.
+  group: uibench-${{ github.ref }}-${{ github.event.inputs.only || 'all' }}
   cancel-in-progress: false
 
 jobs:
