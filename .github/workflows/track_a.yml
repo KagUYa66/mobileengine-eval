@@ -1,0 +1,100 @@
+name: track_a
+
+# Track A (pure GUI Agent) smoke: build base APK on GHA (Linux+KVM), install,
+# run the pure-vision agent per task, grade with the dual-signature oracle.
+# Benchmark + agent live in the private repo (BENCH_PAT); this public repo only
+# carries the workflow + app clone config.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "comma-separated task ids (default: 5-task smoke)"
+        default: "notes-01,notes-02,notes-03,markor-01,markor-02"
+
+concurrency:
+  group: track_a-${{ github.ref }}-${{ github.event.inputs.tasks || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        app: [notes, markor]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout private benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+
+      - name: Clone app at base commit
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          python3 - <<'PY' > /tmp/app.env
+          import json, os
+          apps = json.load(open("ci/uibench/apps.json"))
+          a = apps[os.environ["APP"]]
+          print("REPO=%s" % a["repo"])
+          print("COMMIT=%s" % a["commit"])
+          print("GRADLE=%s" % a["gradle"])
+          print("JDK=%s" % a["jdk"])
+          PY
+          . /tmp/app.env
+          echo "REPO=$REPO COMMIT=$COMMIT GRADLE=$GRADLE JDK=$JDK"
+          test -d /opt/jdks/jdk$JDK || sudo ln -sfn "$(ls -d /usr/lib/jvm/*"$JDK"* | head -1)" /opt/jdks/jdk$JDK
+          git init -q work
+          git -C work remote add origin "$REPO"
+          git -C work fetch -q --depth 1 origin "$COMMIT"
+          git -C work checkout -q FETCH_HEAD
+          git -C work submodule update --init --recursive --depth 1 || true
+          git -C work log --oneline -1
+          echo "JAVA_HOME=/opt/jdks/jdk$JDK" >> $GITHUB_ENV
+          echo "GRADLE=$GRADLE" >> $GITHUB_ENV
+
+      - name: Enable /dev/kvm
+        run: |
+          ls -l /dev/kvm || true
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Grade ${{ matrix.app }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP: ${{ matrix.app }}
+          TASKS: ${{ github.event.inputs.tasks }}
+          BENCH: ${{ github.workspace }}/bench
+          WORK: ${{ github.workspace }}/work
+          OUT: ${{ github.workspace }}/runs
+          SERIAL: emulator-5554
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            set -u
+            adb devices
+            adb shell settings put secure immersive_mode_confirmations confirmed || true
+            adb shell settings put system screen_off_timeout 2147483647 || true
+            adb shell svc power stayon true || true
+            python3 "$BENCH/bench/track_a/track_a_gha.py"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: track_a-${{ matrix.app }}
+          path: runs/*.json
+          retention-days: 14
+          if-no-files-found: warn
