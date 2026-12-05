@@ -97,8 +97,11 @@ def build():
     for attempt in range(3):
         p = run(cmd, cwd=str(WORK), env=gradle_env(), timeout=3000)
         blob = (p.stdout or "") + (p.stderr or "")
-        transient = ("429" in blob or "Too Many Requests" in blob
-                     or "Connection reset" in blob or "Read timed out" in blob)
+        transient = any(x in blob for x in (
+            "429", "Too Many Requests", "Connection reset", "Read timed out",
+            "Could not resolve all", "was not found in any of the following sources",
+            "Could not GET", "Connect timed out", "Remote host terminated",
+        ))
         if p.returncode == 0 or not transient or attempt == 2:
             break
         time.sleep(30 * (attempt + 1))
