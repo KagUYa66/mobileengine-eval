@@ -12,9 +12,9 @@ on:
         description: "comma-separated task ids (default: all tasks present in the bench)"
         default: ""
       runner:
-        description: "ref = deterministic oracle check, agent = pure-vision baseline"
+        description: "ref = deterministic oracle check, agent = pure-vision baseline, map = functional-map guided"
         type: choice
-        options: [agent, ref]
+        options: [agent, ref, map]
         default: agent
 
 concurrency:
@@ -72,7 +72,7 @@ jobs:
           OUT: ${{ github.workspace }}/runs
           SERIAL: emulator-5554
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || 'agent_vision.py' }}
+          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || 'agent_vision.py' }}
         with:
           api-level: 36
           arch: x86_64
