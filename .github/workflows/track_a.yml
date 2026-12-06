@@ -1,9 +1,9 @@
 name: track_a
 
-# Track A (pure GUI Agent) smoke: build base APK on GHA (Linux+KVM), install,
-# run the pure-vision agent per task, grade with the dual-signature oracle.
-# Benchmark + agent live in the private repo (BENCH_PAT); this public repo only
-# carries the workflow + app clone config.
+# Track A (pure GUI Agent): install a pre-built base APK (downloaded from a
+# private-repo release — no Gradle build, no Maven), run the runner per task,
+# grade with the dual-signature oracle. Benchmark + agent live in the private
+# repo (BENCH_PAT); this public repo only carries the workflow.
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ concurrency:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -43,51 +43,15 @@ jobs:
           path: bench
           fetch-depth: 1
 
-      - name: JDKs
-        run: |
-          sudo mkdir -p /opt/jdks
-          for v in 17 21; do
-            src=$(ls -d /usr/lib/jvm/*"$v"* 2>/dev/null | head -1)
-            if [ -n "$src" ]; then sudo ln -sfn "$src" "/opt/jdks/jdk$v"; fi
-          done
-          ls -l /opt/jdks || true
-
-      - name: SDK
-        run: |
-          yes | "$ME_SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$ME_SDK/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-29" "platforms;android-30" "platforms;android-31" \
-            "platforms;android-32" "platforms;android-33" "platforms;android-34" \
-            "platforms;android-35" "platforms;android-36" "platform-tools" \
-            "build-tools;33.0.1" "build-tools;34.0.0" "build-tools;35.0.0" > /dev/null 2>&1 || true
-          ls "$ME_SDK/platforms"
+      - name: Download base APK
         env:
-          ME_SDK: /usr/local/lib/android/sdk
-
-      - name: Clone app at base commit
-        env:
+          GH_TOKEN: ${{ secrets.BENCH_PAT }}
           APP: ${{ matrix.app }}
         run: |
-          python3 - <<'PY' > /tmp/app.env
-          import json, os
-          apps = json.load(open("ci/uibench/apps.json"))
-          a = apps[os.environ["APP"]]
-          print("REPO=%s" % a["repo"])
-          print("COMMIT=%s" % a["commit"])
-          print("GRADLE=%s" % a["gradle"])
-          print("JDK=%s" % a["jdk"])
-          PY
-          . /tmp/app.env
-          echo "REPO=$REPO COMMIT=$COMMIT GRADLE=$GRADLE JDK=$JDK"
-          test -d /opt/jdks/jdk$JDK || sudo ln -sfn "$(ls -d /usr/lib/jvm/*"$JDK"* | head -1)" /opt/jdks/jdk$JDK
-          git init -q work
-          git -C work remote add origin "$REPO"
-          git -C work fetch -q --depth 1 origin "$COMMIT"
-          git -C work checkout -q FETCH_HEAD
-          git -C work submodule update --init --recursive --depth 1 || true
-          git -C work log --oneline -1
-          echo "JAVA_HOME=/opt/jdks/jdk$JDK" >> $GITHUB_ENV
-          echo "GRADLE=$GRADLE" >> $GITHUB_ENV
+          mkdir -p apk
+          gh release download apks-v1 -p "${APP}-base.apk" \
+            -R AIGeeksGroup/MobileEngine --clobber -D apk
+          ls -la apk
 
       - name: Enable /dev/kvm
         run: |
@@ -100,7 +64,7 @@ jobs:
           APP: ${{ matrix.app }}
           TASKS: ${{ github.event.inputs.tasks }}
           BENCH: ${{ github.workspace }}/bench
-          WORK: ${{ github.workspace }}/work
+          APK: ${{ github.workspace }}/apk/${{ matrix.app }}-base.apk
           OUT: ${{ github.workspace }}/runs
           SERIAL: emulator-5554
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
