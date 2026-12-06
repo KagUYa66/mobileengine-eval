@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       tasks:
-        description: "comma-separated task ids (default: 5-task smoke)"
-        default: "notes-01,notes-02,notes-03,markor-01,markor-02"
+        description: "comma-separated task ids (default: all tasks present in the bench)"
+        default: ""
 
 concurrency:
   group: track_a-${{ github.ref }}-${{ github.event.inputs.tasks || 'all' }}
@@ -22,9 +22,11 @@ jobs:
     timeout-minutes: 300
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 8
       matrix:
-        app: [notes, markor]
+        app: [aegis, antennapod, calendar, feeder, forecastie, gallery, markor,
+              newpipe, nextcloudnews, notes, owncloud, privacynotes, transistor,
+              tusky, uhabits, vinyl]
     steps:
       - uses: actions/checkout@v4
 
