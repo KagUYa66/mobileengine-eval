@@ -49,9 +49,13 @@ jobs:
           APP: ${{ matrix.app }}
         run: |
           mkdir -p apk
-          gh release download apks-v1 -p "${APP}-base.apk" \
-            -R AIGeeksGroup/MobileEngine --clobber -D apk
+          for i in 1 2 3 4 5; do
+            gh release download apks-v1 -p "${APP}-base.apk" \
+              -R AIGeeksGroup/MobileEngine --clobber -D apk && break
+            echo "download attempt $i failed, retrying"; sleep 5
+          done
           ls -la apk
+          test -f "apk/${APP}-base.apk"
 
       - name: Enable /dev/kvm
         run: |
@@ -73,6 +77,7 @@ jobs:
           api-level: 36
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           script: |
