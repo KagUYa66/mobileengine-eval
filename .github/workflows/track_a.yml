@@ -92,6 +92,7 @@ jobs:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'noop' && 'noop.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
           ME_TASK_SET: ${{ github.event.inputs.task_set }}
+          ME_DEBUG_UI: ${{ github.event.inputs.runner == 'ref' && '1' || '0' }}
           ME_API_BASE: https://dashscope.aliyuncs.com/compatible-mode/v1
           ME_MODEL: ${{ github.event.inputs.model != '' && github.event.inputs.model || 'qwen3.8-27b' }}
           ME_THINKING: ${{ github.event.inputs.thinking }}
