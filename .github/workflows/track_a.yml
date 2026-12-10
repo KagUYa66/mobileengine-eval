@@ -114,6 +114,7 @@ jobs:
             adb shell settings put secure immersive_mode_confirmations confirmed || true
             adb shell settings put system screen_off_timeout 2147483647 || true
             adb shell svc power stayon true || true
+            mkdir -p "$OUT"
             FEED_PID=""
             if [ "${{ github.event.inputs.task_set }}" = "tasks_v2" ] && { [ "$APP" = "feeder" ] || [ "$APP" = "antennapod" ]; }; then python3 -m http.server 8000 --bind 0.0.0.0 --directory "$BENCH/bench/track_a/fixtures" > "$OUT/${APP}_feed_server.log" 2>&1 & FEED_PID=$!; sleep 1; curl -fsS http://127.0.0.1:8000/benchfeed.xml > /dev/null; fi
             python3 "$BENCH/bench/track_a/track_a_gha.py"
