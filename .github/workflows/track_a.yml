@@ -98,7 +98,7 @@ jobs:
           ME_CACHE: "1"
           ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_NO_PROGRESS: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
-          ME_STEP_CAP: ${{ github.event.inputs.sweep != 'control' && '12' || '15' }}
+          ME_STEP_CAP: ${{ github.event.inputs.task_set == 'tasks_v2' && '20' || github.event.inputs.sweep != 'control' && '12' || '15' }}
           ME_TEXT_COMPACT: ${{ github.event.inputs.sweep == 'compact' && '1' || '0' }}
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
         with:
