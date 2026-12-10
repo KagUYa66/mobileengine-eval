@@ -36,7 +36,7 @@ on:
         default: tasks
 
 concurrency:
-  group: track_a-${{ github.ref }}-${{ github.event.inputs.tasks || 'all' }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}-${{ github.event.inputs.task_set }}
+  group: track_a-${{ github.ref }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}-${{ github.event.inputs.task_set }}
   cancel-in-progress: false
 
 jobs:
