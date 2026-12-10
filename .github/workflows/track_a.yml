@@ -22,8 +22,8 @@ on:
       thinking:
         description: "off = send enable_thinking=false, on = leave the model's default"
         type: choice
-        options: [off, on]
-        default: off
+        options: ["off", "on"]
+        default: "off"
 
 concurrency:
   group: track_a-${{ github.ref }}-${{ github.event.inputs.tasks || 'all' }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}
