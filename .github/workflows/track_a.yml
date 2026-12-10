@@ -16,15 +16,23 @@ on:
         type: choice
         options: [agent, ref, map, text, hybrid]
         default: agent
+      model:
+        description: "base-model id served by ME_API_BASE (empty = qwen3.8-27b)"
+        default: ""
+      thinking:
+        description: "off = send enable_thinking=false, on = leave the model's default"
+        type: choice
+        options: [off, on]
+        default: off
 
 concurrency:
-  group: track_a-${{ github.ref }}-${{ github.event.inputs.tasks || 'all' }}
+  group: track_a-${{ github.ref }}-${{ github.event.inputs.tasks || 'all' }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}
   cancel-in-progress: false
 
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -74,7 +82,9 @@ jobs:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
           ME_API_BASE: https://dashscope.aliyuncs.com/compatible-mode/v1
-          ME_MODEL: qwen3.8-27b
+          ME_MODEL: ${{ github.event.inputs.model != '' && github.event.inputs.model || 'qwen3.8-27b' }}
+          ME_THINKING: ${{ github.event.inputs.thinking }}
+          ME_CACHE: "1"
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
         with:
           api-level: 36
