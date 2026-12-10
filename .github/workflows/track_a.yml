@@ -24,9 +24,14 @@ on:
         type: choice
         options: ["off", "on"]
         default: "off"
+      sweep:
+        description: "control = full ledger only; execute = clean fallback + cap/repeat abort; compact = execute + label-preserving wire compaction"
+        type: choice
+        options: [control, execute, compact]
+        default: control
 
 concurrency:
-  group: track_a-${{ github.ref }}-${{ github.event.inputs.tasks || 'all' }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}
+  group: track_a-${{ github.ref }}-${{ github.event.inputs.tasks || 'all' }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}
   cancel-in-progress: false
 
 jobs:
@@ -85,6 +90,10 @@ jobs:
           ME_MODEL: ${{ github.event.inputs.model != '' && github.event.inputs.model || 'qwen3.8-27b' }}
           ME_THINKING: ${{ github.event.inputs.thinking }}
           ME_CACHE: "1"
+          ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
+          ME_NO_PROGRESS: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
+          ME_STEP_CAP: ${{ github.event.inputs.sweep != 'control' && '12' || '15' }}
+          ME_TEXT_COMPACT: ${{ github.event.inputs.sweep == 'compact' && '1' || '0' }}
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
         with:
           api-level: 36
