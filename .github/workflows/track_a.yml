@@ -114,13 +114,23 @@ jobs:
             adb shell settings put secure immersive_mode_confirmations confirmed || true
             adb shell settings put system screen_off_timeout 2147483647 || true
             adb shell svc power stayon true || true
+            FEED_PID=""
+            if [ "${{ github.event.inputs.task_set }}" = "tasks_v2" ] && { [ "$APP" = "feeder" ] || [ "$APP" = "antennapod" ]; }; then
+              python3 -m http.server 8000 --bind 0.0.0.0 --directory "$BENCH/bench/track_a/fixtures" > "$OUT/${APP}_feed_server.log" 2>&1 &
+              FEED_PID=$!
+              sleep 1
+              curl -fsS http://127.0.0.1:8000/benchfeed.xml > /dev/null
+            fi
             python3 "$BENCH/bench/track_a/track_a_gha.py"
+            if [ -n "$FEED_PID" ]; then kill "$FEED_PID" || true; fi
 
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: track_a-${{ matrix.app }}
-          path: runs/*.json
+          path: |
+            runs/*.json
+            runs/*_feed_server.log
           retention-days: 14
           if-no-files-found: warn
