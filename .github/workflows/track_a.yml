@@ -29,6 +29,11 @@ on:
         type: choice
         options: [control, execute, compact]
         default: control
+      text_compact:
+        description: "on = compact observation wire format only; keeps the selected sweep's other policies unchanged"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
       task_set:
         description: "versioned task directory"
         type: choice
@@ -56,7 +61,7 @@ on:
         default: "off"
 
 concurrency:
-  group: track_a-${{ github.ref }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}-${{ github.event.inputs.task_set }}-${{ github.event.inputs.map_finalize }}-${{ github.event.inputs.action_ground }}-${{ github.event.inputs.map_edge_prefix }}
+  group: track_a-${{ github.ref }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}-${{ github.event.inputs.task_set }}-${{ github.event.inputs.map_finalize }}-${{ github.event.inputs.action_ground }}-${{ github.event.inputs.map_edge_prefix }}-${{ github.event.inputs.text_compact }}
   cancel-in-progress: false
 
 jobs:
@@ -124,7 +129,7 @@ jobs:
           ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_NO_PROGRESS: ${{ github.event.inputs.map_finalize == 'on' && '1' || github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_STEP_CAP: ${{ github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15' }}
-          ME_TEXT_COMPACT: ${{ github.event.inputs.sweep == 'compact' && '1' || '0' }}
+          ME_TEXT_COMPACT: ${{ (github.event.inputs.text_compact == 'on' || github.event.inputs.sweep == 'compact') && '1' || '0' }}
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
         with:
           api-level: 36
