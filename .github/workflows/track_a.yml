@@ -32,7 +32,7 @@ on:
       task_set:
         description: "versioned task directory"
         type: choice
-        options: [tasks, tasks_v2]
+        options: [tasks, tasks_v2, tasks_nav120]
         default: tasks
       map_gate:
         description: "strict = map signatures; cross_activity = unsigned canonical cross-activity arrival gate"
@@ -105,7 +105,7 @@ jobs:
           ME_MAP_GATE: ${{ github.event.inputs.map_gate || 'strict' }}
           ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_NO_PROGRESS: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
-          ME_STEP_CAP: ${{ github.event.inputs.task_set == 'tasks_v2' && '20' || github.event.inputs.sweep != 'control' && '12' || '15' }}
+          ME_STEP_CAP: ${{ github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15' }}
           ME_TEXT_COMPACT: ${{ github.event.inputs.sweep == 'compact' && '1' || '0' }}
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
         with:
@@ -123,7 +123,7 @@ jobs:
             adb shell svc power stayon true || true
             mkdir -p "$OUT"
             FEED_PID=""
-            if [ "${{ github.event.inputs.task_set }}" = "tasks_v2" ] && { [ "$APP" = "feeder" ] || [ "$APP" = "antennapod" ]; }; then python3 -m http.server 8000 --bind 0.0.0.0 --directory "$BENCH/bench/track_a/fixtures" > "$OUT/${APP}_feed_server.log" 2>&1 & FEED_PID=$!; sleep 1; curl -fsS http://127.0.0.1:8000/benchfeed.xml > /dev/null; fi
+            if [ "${{ github.event.inputs.task_set }}" != "tasks" ] && { [ "$APP" = "feeder" ] || [ "$APP" = "antennapod" ]; }; then python3 -m http.server 8000 --bind 0.0.0.0 --directory "$BENCH/bench/track_a/fixtures" > "$OUT/${APP}_feed_server.log" 2>&1 & FEED_PID=$!; sleep 1; curl -fsS http://127.0.0.1:8000/benchfeed.xml > /dev/null; fi
             python3 "$BENCH/bench/track_a/track_a_gha.py"
             if [ -n "$FEED_PID" ]; then kill "$FEED_PID" || true; fi
 
