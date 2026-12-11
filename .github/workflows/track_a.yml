@@ -34,6 +34,11 @@ on:
         type: choice
         options: [tasks, tasks_v2]
         default: tasks
+      map_gate:
+        description: "strict = map signatures; cross_activity = unsigned canonical cross-activity arrival gate"
+        type: choice
+        options: [strict, cross_activity]
+        default: strict
 
 concurrency:
   group: track_a-${{ github.ref }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}-${{ github.event.inputs.task_set }}
@@ -97,6 +102,7 @@ jobs:
           ME_MODEL: ${{ github.event.inputs.model != '' && github.event.inputs.model || 'qwen3.8-27b' }}
           ME_THINKING: ${{ github.event.inputs.thinking }}
           ME_CACHE: "1"
+          ME_MAP_GATE: ${{ github.event.inputs.map_gate || 'strict' }}
           ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_NO_PROGRESS: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_STEP_CAP: ${{ github.event.inputs.task_set == 'tasks_v2' && '20' || github.event.inputs.sweep != 'control' && '12' || '15' }}
