@@ -110,7 +110,7 @@ jobs:
           ME_MAP_GATE: ${{ github.event.inputs.map_gate || 'strict' }}
           ME_MAP_FINALIZE: ${{ github.event.inputs.map_finalize || 'off' }}
           ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
-          ME_NO_PROGRESS: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
+          ME_NO_PROGRESS: ${{ github.event.inputs.map_finalize == 'on' && '1' || github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_STEP_CAP: ${{ github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15' }}
           ME_TEXT_COMPACT: ${{ github.event.inputs.sweep == 'compact' && '1' || '0' }}
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
