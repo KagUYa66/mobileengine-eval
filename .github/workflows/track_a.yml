@@ -39,6 +39,11 @@ on:
         type: choice
         options: [strict, cross_activity]
         default: strict
+      map_finalize:
+        description: "on = ordinary map successes continue to text completion; cross-activity gate successes may finish"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
 
 concurrency:
   group: track_a-${{ github.ref }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}-${{ github.event.inputs.task_set }}
@@ -103,6 +108,7 @@ jobs:
           ME_THINKING: ${{ github.event.inputs.thinking }}
           ME_CACHE: "1"
           ME_MAP_GATE: ${{ github.event.inputs.map_gate || 'strict' }}
+          ME_MAP_FINALIZE: ${{ github.event.inputs.map_finalize || 'off' }}
           ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_NO_PROGRESS: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_STEP_CAP: ${{ github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15' }}
