@@ -60,9 +60,9 @@ on:
         options: ["off", "auto"]
         default: "off"
       map_handoff:
-        description: "on = pass bounded public map target/route/outcome to the text fallback"
+        description: "on = all fallback; failures = only after map-stage failure; bounded public map context"
         type: choice
-        options: ["off", "on"]
+        options: ["off", "on", "failures"]
         default: "off"
 
 concurrency:
