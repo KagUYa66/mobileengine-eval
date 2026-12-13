@@ -12,9 +12,9 @@ on:
         description: "comma-separated task ids (default: all tasks present in the bench)"
         default: ""
       runner:
-        description: "ref | noop | agent (vision) | map | text (text-agent baseline) | hybrid (map + text fallback)"
+        description: "ref | noop | agent (vision) | map | text (text-agent baseline) | t3a (AndroidWorld text baseline) | hybrid (map + text fallback)"
         type: choice
-        options: [agent, noop, ref, map, text, hybrid]
+        options: [agent, noop, ref, map, text, t3a, hybrid]
         default: agent
       model:
         description: "base-model id served by ME_API_BASE (empty = qwen3.8-27b)"
@@ -69,9 +69,14 @@ on:
         type: choice
         options: ["auto", "20", "12", "10", "8"]
         default: "auto"
+      t3a_mode:
+        description: "official = action + summary calls; action_only = identical observations/history without summary call"
+        type: choice
+        options: ["official", "action_only"]
+        default: "official"
 
 concurrency:
-  group: track_a-${{ github.ref }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}-${{ github.event.inputs.task_set }}-${{ github.event.inputs.map_finalize }}-${{ github.event.inputs.action_ground }}-${{ github.event.inputs.map_edge_prefix }}-${{ github.event.inputs.text_compact }}-${{ github.event.inputs.map_handoff }}-${{ github.event.inputs.text_step_cap }}
+  group: track_a-${{ github.ref }}-${{ github.event.inputs.runner }}-${{ github.event.inputs.model }}-${{ github.event.inputs.sweep }}-${{ github.event.inputs.task_set }}-${{ github.event.inputs.map_finalize }}-${{ github.event.inputs.action_ground }}-${{ github.event.inputs.map_edge_prefix }}-${{ github.event.inputs.text_compact }}-${{ github.event.inputs.map_handoff }}-${{ github.event.inputs.text_step_cap }}-${{ github.event.inputs.t3a_mode }}
   cancel-in-progress: false
 
 jobs:
@@ -125,7 +130,7 @@ jobs:
           OUT: ${{ github.workspace }}/runs
           SERIAL: emulator-5554
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'noop' && 'noop.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
+          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'noop' && 'noop.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 't3a' && 'agent_t3a.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
           ME_TASK_SET: ${{ github.event.inputs.task_set }}
           ME_DEBUG_UI: ${{ github.event.inputs.runner == 'ref' && '1' || '0' }}
           ME_API_BASE: https://dashscope.aliyuncs.com/compatible-mode/v1
@@ -139,7 +144,8 @@ jobs:
           ME_MAP_HANDOFF: ${{ github.event.inputs.map_handoff || 'off' }}
           ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_NO_PROGRESS: ${{ github.event.inputs.map_finalize == 'on' && '1' || github.event.inputs.sweep != 'control' && '1' || '0' }}
-          ME_STEP_CAP: ${{ github.event.inputs.text_step_cap != 'auto' && github.event.inputs.text_step_cap || (github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15') }}
+          ME_STEP_CAP: ${{ github.event.inputs.runner == 't3a' && '20' || (github.event.inputs.text_step_cap != 'auto' && github.event.inputs.text_step_cap || (github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15')) }}
+          ME_T3A_MODE: ${{ github.event.inputs.t3a_mode || 'official' }}
           ME_TEXT_COMPACT: ${{ (github.event.inputs.text_compact == 'on' || github.event.inputs.sweep == 'compact') && '1' || '0' }}
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
         with:
