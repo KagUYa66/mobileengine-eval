@@ -140,6 +140,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r bench/bench/track_a/requirements-droidrun.txt
           python -c "import importlib.metadata as m; assert m.version('droidrun') == '0.3.9'"
+          PYTHONPATH="$GITHUB_WORKSPACE/bench/bench/track_a" python -c "from droidrun.agent.codeact import CodeActAgent; from droidrun.tools import AdbTools; from droidrun_llm import DashScopeCodeActLLM; print('DroidRun adapter imports OK')"
           mkdir -p runs
           python -m pip freeze > runs/droidrun_requirements.txt
           curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 240 \
