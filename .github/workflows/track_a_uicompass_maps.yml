@@ -114,10 +114,31 @@ jobs:
       - name: Decompile APK without building it
         run: |
           rm -rf "work/decompiled" "work/generator"
+          set +e
           JAVA_OPTS=-Xmx3g timeout 1200 /tmp/jadx-1.5.7/bin/jadx \
-            -d "$GITHUB_WORKSPACE/work/decompiled" "$GITHUB_WORKSPACE/apk/${APP}-base.apk"
-          test -f work/decompiled/resources/AndroidManifest.xml
-          test -d work/decompiled/sources
+            -d "$GITHUB_WORKSPACE/work/decompiled" "$GITHUB_WORKSPACE/apk/${APP}-base.apk" \
+            > "$GITHUB_WORKSPACE/work/jadx.log" 2>&1
+          RC=$?
+          set -e
+          cp work/jadx.log "runs/${APP}_jadx.log"
+          python - "$RC" <<'PY'
+          import json,os,pathlib,re,sys
+          rc=int(sys.argv[1]); app=os.environ['APP']
+          log=pathlib.Path('work/jadx.log').read_text(errors='replace')
+          errors=[int(x) for x in re.findall(r'finished with errors, count: (\d+)',log)]
+          report={'exit_code':rc,'decompile_errors':errors[-1] if errors else 0,
+                  'accepted_partial_decompile':rc==3}
+          pathlib.Path(f'runs/{app}.jadx.json').write_text(json.dumps(report,indent=1))
+          print('JADX_REPORT',report)
+          print('\n'.join(log.splitlines()[-30:]))
+          if rc not in (0,3):
+              raise SystemExit('unexpected JADX exit code: '+str(rc))
+          root=pathlib.Path('work/decompiled')
+          assert (root/'resources/AndroidManifest.xml').is_file()
+          sources=list((root/'sources').rglob('*.java'))+list((root/'sources').rglob('*.kt'))
+          assert sources, 'JADX produced no source files'
+          print('JADX_SOURCE_FILES',len(sources))
+          PY
 
       - name: Run UICompass Generator
         env:
@@ -169,5 +190,6 @@ jobs:
           path: |
             runs/*.json
             runs/*_requirements.txt
+            runs/*_jadx.log
           retention-days: 30
           if-no-files-found: warn
