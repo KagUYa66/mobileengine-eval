@@ -1,0 +1,18 @@
+[
+  {"app":"aegis","pkg":"com.beemdevelopment.aegis.debug","source_pkg":"com.beemdevelopment.aegis"},
+  {"app":"antennapod","pkg":"de.danoeh.antennapod","source_pkg":"de.danoeh.antennapod"},
+  {"app":"calendar","pkg":"com.simplemobiletools.calendar.pro.debug","source_pkg":"com.simplemobiletools.calendar.pro"},
+  {"app":"feeder","pkg":"com.nononsenseapps.feeder.debug","source_pkg":"com.nononsenseapps.feeder"},
+  {"app":"forecastie","pkg":"cz.martykan.forecastie","source_pkg":"cz.martykan.forecastie"},
+  {"app":"gallery","pkg":"org.fossify.gallery.debug","source_pkg":"org.fossify.gallery"},
+  {"app":"markor","pkg":"net.gsantner.markor","source_pkg":"net.gsantner.markor"},
+  {"app":"newpipe","pkg":"org.schabi.newpipe","source_pkg":"org.schabi.newpipe"},
+  {"app":"nextcloudnews","pkg":"de.luhmer.owncloudnewsreader","source_pkg":"de.luhmer.owncloudnewsreader"},
+  {"app":"notes","pkg":"org.fossify.notes.debug","source_pkg":"org.fossify.notes"},
+  {"app":"owncloud","pkg":"com.owncloud.android.debug","source_pkg":"com.owncloud.android"},
+  {"app":"privacynotes","pkg":"org.secuso.privacyfriendlynotes","source_pkg":"org.secuso.privacyfriendlynotes"},
+  {"app":"transistor","pkg":"org.y20k.transistor","source_pkg":"org.y20k.transistor"},
+  {"app":"tusky","pkg":"com.keylesspalace.tusky.test","source_pkg":"com.keylesspalace.tusky"},
+  {"app":"uhabits","pkg":"org.isoron.uhabits","source_pkg":"org.isoron.uhabits"},
+  {"app":"vinyl","pkg":"com.poupa.vinylmusicplayer.debug","source_pkg":"com.poupa.vinylmusicplayer"}
+]

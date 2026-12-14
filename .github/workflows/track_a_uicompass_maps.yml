@@ -1,0 +1,173 @@
+name: track_a_uicompass_maps
+
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: "all or comma-separated app keys"
+        default: "all"
+      audit_only:
+        description: "true = static graph/scale audit without LLM; false = full Generator"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: track_a-model-${{ github.ref }}-qwen3.8-27b
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: select
+        env:
+          WANTED: ${{ github.event.inputs.apps }}
+        run: |
+          python - <<'PY'
+          import json,os
+          apps=json.load(open('uicompass_apps.json'))
+          wanted=os.environ.get('WANTED','all')
+          keep=None if wanted=='all' else {x.strip() for x in wanted.split(',') if x.strip()}
+          known={a['app'] for a in apps}
+          if keep is not None and not keep <= known:
+              raise SystemExit('unknown apps: '+str(sorted(keep-known)))
+          selected=[a for a in apps if keep is None or a['app'] in keep]
+          if not selected:
+              raise SystemExit('empty app selection')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('matrix='+json.dumps(selected,separators=(',',':'))+'\n')
+          PY
+
+  generate:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ github.event.inputs.audit_only == 'true' && 8 || 4 }}
+      matrix:
+        app: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    env:
+      APP: ${{ matrix.app.app }}
+      PKG: ${{ matrix.app.pkg }}
+      SOURCE_PKG: ${{ matrix.app.source_pkg }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Checkout only clean generator adapters
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          token: ${{ secrets.BENCH_PAT }}
+          path: adapter
+          fetch-depth: 1
+          sparse-checkout: |
+            bench/track_a/baseline_llm.py
+            bench/track_a/uicompass_runtime.py
+            bench/track_a/uicompass_generate.py
+            bench/track_a/uilib.py
+            bench/track_a/requirements-uicompass-generator.txt
+          sparse-checkout-cone-mode: false
+
+      - name: Checkout pinned UICompass
+        uses: actions/checkout@v4
+        with:
+          repository: YuanzhangLin/UICompass
+          ref: 3e73c38dbacd31efcdaf20e3cc0909af66e228e9
+          path: uicompass-upstream
+          fetch-depth: 1
+
+      - name: Install generator dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r adapter/bench/track_a/requirements-uicompass-generator.txt
+          mkdir -p runs
+          python -m pip freeze > runs/${APP}_uicompass_generator_requirements.txt
+
+      - name: Install pinned JADX
+        run: |
+          curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 300 \
+            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o /tmp/jadx.zip
+          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  /tmp/jadx.zip" | sha256sum -c -
+          rm -rf /tmp/jadx-1.5.7
+          unzip -q /tmp/jadx.zip -d /tmp/jadx-1.5.7
+          /tmp/jadx-1.5.7/bin/jadx --version
+
+      - name: Download prebuilt APK
+        env:
+          GH_TOKEN: ${{ secrets.BENCH_PAT }}
+        run: |
+          mkdir -p apk work runs
+          gh release download apks-v1 -p "${APP}-base.apk" \
+            -R AIGeeksGroup/MobileEngine --clobber -D apk
+          test -f "apk/${APP}-base.apk"
+
+      - name: Decompile APK without building it
+        run: |
+          rm -rf "work/decompiled" "work/generator"
+          JAVA_OPTS=-Xmx3g timeout 1200 /tmp/jadx-1.5.7/bin/jadx \
+            -d "$GITHUB_WORKSPACE/work/decompiled" "$GITHUB_WORKSPACE/apk/${APP}-base.apk"
+          test -f work/decompiled/resources/AndroidManifest.xml
+          test -d work/decompiled/sources
+
+      - name: Run UICompass Generator
+        env:
+          AUDIT_ONLY: ${{ github.event.inputs.audit_only }}
+          ME_API_BASE: https://dashscope.aliyuncs.com/compatible-mode/v1
+          ME_MODEL: qwen3.8-27b
+          ME_API_KEY: ${{ github.event.inputs.audit_only == 'false' && secrets.QWEN_API_KEY || '' }}
+          ME_CACHE: "1"
+          ME_THINKING: off
+        run: |
+          ARGS=""
+          if [ "$AUDIT_ONLY" = "true" ]; then ARGS="--audit-only"; fi
+          python adapter/bench/track_a/uicompass_generate.py \
+            --upstream "$GITHUB_WORKSPACE/uicompass-upstream" \
+            --decompiled "$GITHUB_WORKSPACE/work/decompiled" \
+            --work "$GITHUB_WORKSPACE/work/generator" \
+            --app "$APP" --package "$SOURCE_PKG" \
+            --out "$GITHUB_WORKSPACE/runs/${APP}.uicompass_generation.json" $ARGS
+
+      - name: Verify generation artifact
+        run: |
+          python - <<'PY'
+          import json,os,pathlib
+          app=os.environ['APP']
+          ledger=json.loads(pathlib.Path(f'runs/{app}.uicompass_generation.json').read_text())
+          assert ledger['run_complete'], ledger.get('reason')
+          assert not ledger.get('execution_error'), ledger.get('reason')
+          assert ledger['audit']['code_files']>0
+          if not ledger['audit']['audit_only']:
+              assert not ledger.get('usage_missing')
+              assert ledger['api_calls']>0
+              assert pathlib.Path(f'runs/{app}.uicompass_map.json').is_file()
+              assert ledger['map']['activities']>0
+              assert ledger['map']['layouts']>0 and ledger['map']['elements']>0
+              if ledger['audit'].get('base_method_nodes',0)>0:
+                  assert ledger['audit']['method_calls']>0
+          else:
+              assert ledger['api_calls']==0
+          PY
+          if grep -R -q -E 'ghp_|github_pat_|sk-[A-Za-z0-9]{20,}' runs; then
+            echo "credential-like material detected in artifact" >&2; exit 1
+          fi
+
+      - name: Upload map and generation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.audit_only == 'true' && 'uicompass-audit' || 'uicompass-map' }}-${{ matrix.app.app }}
+          path: |
+            runs/*.json
+            runs/*_requirements.txt
+          retention-days: 30
+          if-no-files-found: warn
