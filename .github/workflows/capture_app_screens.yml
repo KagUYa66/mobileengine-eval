@@ -1,0 +1,73 @@
+name: capture_app_screens
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: app-screens-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        app: [notes, markor, antennapod, uhabits]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout private benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+
+      - name: Download base APK
+        env:
+          GH_TOKEN: ${{ secrets.BENCH_PAT }}
+          APP: ${{ matrix.app }}
+        run: |
+          mkdir -p apk
+          for i in 1 2 3 4 5; do
+            gh release download apks-v1 -p "${APP}-base.apk" -R AIGeeksGroup/MobileEngine --clobber -D apk && break
+            echo "download attempt $i failed, retrying"; sleep 5
+          done
+          test -f "apk/${APP}-base.apk"
+
+      - name: Enable /dev/kvm
+        run: |
+          ls -l /dev/kvm || true
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Capture public app screens
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP: ${{ matrix.app }}
+          BENCH: ${{ github.workspace }}/bench
+          APK: ${{ github.workspace }}/apk/${{ matrix.app }}-base.apk
+          OUT: ${{ github.workspace }}/runs/${{ matrix.app }}
+          SERIAL: emulator-5554
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: python "$GITHUB_WORKSPACE/capture_gallery.py"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-screens-${{ matrix.app }}
+          path: |
+            runs/${{ matrix.app }}/*.png
+            runs/${{ matrix.app }}/*_capture.json
+          if-no-files-found: warn
+          retention-days: 14
