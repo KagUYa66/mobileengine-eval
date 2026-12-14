@@ -12,9 +12,9 @@ on:
         description: "comma-separated task ids (default: all tasks present in the bench)"
         default: ""
       runner:
-        description: "ref | noop | agent (vision) | map | text | t3a | droidrun | uicompass | hybrid"
+        description: "ref | noop | agent (vision) | map | text | t3a | androidlab | droidrun | uicompass | hybrid"
         type: choice
-        options: [agent, noop, ref, map, text, t3a, droidrun, uicompass, hybrid]
+        options: [agent, noop, ref, map, text, t3a, androidlab, droidrun, uicompass, hybrid]
         default: agent
       model:
         description: "base-model id served by ME_API_BASE (empty = qwen3.8-27b)"
@@ -85,7 +85,7 @@ concurrency:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event.inputs.runner == 'uicompass' && 360 || github.event.inputs.runner == 'droidrun' && 330 || 200 }}
+    timeout-minutes: ${{ github.event.inputs.runner == 'uicompass' && 360 || github.event.inputs.runner == 'androidlab' && 360 || github.event.inputs.runner == 'droidrun' && 330 || 200 }}
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -114,7 +114,7 @@ jobs:
         run: |
           python - <<'PY'
           import json,os,pathlib
-          if os.environ['REQUESTED_RUNNER'] in ('droidrun','uicompass') and os.environ['TASK_SET']!='tasks_nav120':
+          if os.environ['REQUESTED_RUNNER'] in ('androidlab','droidrun','uicompass') and os.environ['TASK_SET']!='tasks_nav120':
               raise SystemExit('open-source baselines require task_set=tasks_nav120')
           root=pathlib.Path('bench/bench/track_a')/os.environ['TASK_SET']
           wanted={x.strip() for x in os.environ.get('TASKS','').split(',') if x.strip()}
@@ -129,7 +129,7 @@ jobs:
           PY
 
       - name: Set up baseline Python
-        if: steps.task_filter.outputs.has_tasks == 'true' && (github.event.inputs.runner == 'droidrun' || github.event.inputs.runner == 'uicompass')
+        if: steps.task_filter.outputs.has_tasks == 'true' && (github.event.inputs.runner == 'androidlab' || github.event.inputs.runner == 'droidrun' || github.event.inputs.runner == 'uicompass')
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -148,6 +148,15 @@ jobs:
             -o portal.apk
           echo "b3a24b28e8705e4c6a3366081c555c216b94a096150a1428a9642cd799beea61  portal.apk" | sha256sum -c -
           docker pull python:3.12.12-slim-bookworm
+
+      - name: Install AndroidLab dependencies
+        if: steps.task_filter.outputs.has_tasks == 'true' && github.event.inputs.runner == 'androidlab'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r bench/bench/track_a/requirements-androidlab.txt
+          PYTHONPATH="$GITHUB_WORKSPACE/bench/bench/track_a" python -c "import agent_androidlab_react; print('AndroidLab adapter imports OK')"
+          mkdir -p runs
+          python -m pip freeze > runs/androidlab_requirements.txt
 
       - name: Install UICompass dependencies
         if: steps.task_filter.outputs.has_tasks == 'true' && github.event.inputs.runner == 'uicompass'
@@ -230,7 +239,7 @@ jobs:
           OUT: ${{ github.workspace }}/runs
           SERIAL: emulator-5554
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'noop' && 'noop.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 't3a' && 'agent_t3a.py' || github.event.inputs.runner == 'droidrun' && 'agent_droidrun.py' || github.event.inputs.runner == 'uicompass' && 'agent_uicompass.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
+          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'noop' && 'noop.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 't3a' && 'agent_t3a.py' || github.event.inputs.runner == 'androidlab' && 'agent_androidlab_react.py' || github.event.inputs.runner == 'droidrun' && 'agent_droidrun.py' || github.event.inputs.runner == 'uicompass' && 'agent_uicompass.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
           ME_TASK_SET: ${{ github.event.inputs.task_set }}
           ME_DEBUG_UI: ${{ github.event.inputs.runner == 'ref' && '1' || '0' }}
           ME_API_BASE: https://dashscope.aliyuncs.com/compatible-mode/v1
@@ -244,7 +253,7 @@ jobs:
           ME_MAP_HANDOFF: ${{ github.event.inputs.map_handoff || 'off' }}
           ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
           ME_NO_PROGRESS: ${{ github.event.inputs.map_finalize == 'on' && '1' || github.event.inputs.sweep != 'control' && '1' || '0' }}
-          ME_STEP_CAP: ${{ github.event.inputs.runner == 't3a' && '20' || (github.event.inputs.text_step_cap != 'auto' && github.event.inputs.text_step_cap || (github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15')) }}
+          ME_STEP_CAP: ${{ (github.event.inputs.runner == 't3a' || github.event.inputs.runner == 'androidlab') && '20' || (github.event.inputs.text_step_cap != 'auto' && github.event.inputs.text_step_cap || (github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15')) }}
           ME_T3A_MODE: ${{ github.event.inputs.t3a_mode || 'official' }}
           ME_UICOMPASS_ROOT: ${{ github.workspace }}/uicompass-upstream
           ME_UICOMPASS_MAP: ${{ github.workspace }}/uicompass-map/${{ matrix.app }}.uicompass_map.json
