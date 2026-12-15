@@ -1,0 +1,342 @@
+name: track_a_generated
+
+# Deterministic replay of the frozen public-source-derived Kimi generated
+# actions on the unchanged Navigation120 task set (tasks_nav120). This workflow
+# never supplies model or API credentials; the replay runner has no model path.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "comma-separated subset of the fixed eight pilot task ids"
+        default: "calendar-03,newpipe-07,uhabits-03,tusky-01,antennapod-01,nextcloudnews-04,markor-02,privacynotes-07"
+      mode:
+        description: "generated = replay frozen actions; generated_noop = validated observation-only control"
+        type: choice
+        options: [generated, generated_noop]
+        default: generated
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        app: [aegis, antennapod, calendar, feeder, forecastie, gallery, markor,
+              newpipe, nextcloudnews, notes, owncloud, privacynotes, transistor,
+              tusky, uhabits, vinyl]
+    steps:
+      - name: Checkout eval repo
+        uses: actions/checkout@v4
+
+      - name: Checkout private benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+
+      - id: task_filter
+        name: Validate fixed task selection and check this app
+        env:
+          APP: ${{ matrix.app }}
+          TASKS: ${{ github.event.inputs.tasks }}
+          TASK_SET: tasks_nav120
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          FIXED = {
+              "calendar-03": "calendar",
+              "newpipe-07": "newpipe",
+              "uhabits-03": "uhabits",
+              "tusky-01": "tusky",
+              "antennapod-01": "antennapod",
+              "nextcloudnews-04": "nextcloudnews",
+              "markor-02": "markor",
+              "privacynotes-07": "privacynotes",
+          }
+          raw = os.environ.get("TASKS", "").strip()
+          if raw:
+              wanted = [item.strip() for item in raw.split(",") if item.strip()]
+              if len(wanted) != len(set(wanted)):
+                  raise SystemExit("duplicate task ids in tasks input")
+              extra = sorted(set(wanted) - set(FIXED))
+              if extra:
+                  raise SystemExit(
+                      "rejecting task ids outside the fixed eight: %s" % extra)
+          else:
+              wanted = list(FIXED)
+          root = pathlib.Path("bench/bench/track_a") / os.environ["TASK_SET"]
+          if not root.is_dir():
+              raise SystemExit("missing task set directory: %s" % root)
+          selected = []
+          for task_id in wanted:
+              if FIXED[task_id] != os.environ["APP"]:
+                  continue
+              task_path = root / task_id / "task.json"
+              if not task_path.is_file():
+                  raise SystemExit(
+                      "fixed task missing from %s: %s" % (os.environ["TASK_SET"], task_id))
+              task = json.loads(task_path.read_text(encoding="utf-8"))
+              if task.get("id") != task_id or task.get("app") != os.environ["APP"]:
+                  raise SystemExit("public task metadata mismatch for %s" % task_id)
+              selected.append(task_id)
+          print("requested tasks:", wanted)
+          print("selected tasks:", selected)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write("has_tasks=" + str(bool(selected)).lower() + "\n")
+              handle.write("task_ids=" + ",".join(selected) + "\n")
+          PY
+
+      - name: Stage generated replay and verify frozen candidates
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          cp kimi_nav120_test_pipeline_v1/generated_replay.py bench/bench/track_a/generated_replay.py
+          mkdir -p runs
+          PYTHONPATH="$GITHUB_WORKSPACE/bench/bench/track_a" python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sys
+
+          EVAL_DIR = pathlib.Path("kimi_nav120_test_pipeline_v1")
+          BENCH_TRACK_A = pathlib.Path("bench/bench/track_a")
+          TASKS_DIR = BENCH_TRACK_A / "tasks_nav120"
+          FIXED_TASKS = {
+              "calendar-03": "calendar",
+              "newpipe-07": "newpipe",
+              "uhabits-03": "uhabits",
+              "tusky-01": "tusky",
+              "antennapod-01": "antennapod",
+              "nextcloudnews-04": "nextcloudnews",
+              "markor-02": "markor",
+              "privacynotes-07": "privacynotes",
+          }
+          FIXED_IDS = list(FIXED_TASKS)
+          EXPECTED_FREEZE_SHA256 = (
+              "b46bbafeb44fe5c6d79a17aed7fe60575c03ae822d0f68bbec41dbd7d39024e2")
+          EXPECTED_MANIFEST_SHA256 = (
+              "d4d52f372a9e10d619338326bda4f94a38308472e566a83717af2ac6aa9f69c9")
+          ALLOWED_TOP_LEVEL = {
+              "schema", "task_id", "app", "generator",
+              "public_task_sha256", "public_spec_sha256", "actions",
+              "source_citations", "ambiguity_notes",
+          }
+
+          sys.path.insert(0, str(BENCH_TRACK_A.resolve()))
+          import generated_replay as G
+
+          FORBIDDEN_KEYS = (set(G.FORBIDDEN_SELECTOR_KEYS)
+                            | set(G.FORBIDDEN_ASSERTION_KEYS))
+
+          def fail(message):
+              raise SystemExit("generated_validation_failed: " + message)
+
+          def sha256_file(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+
+          def reject_forbidden_keys(value, where="$"):
+              if isinstance(value, dict):
+                  for key, child in value.items():
+                      if str(key).strip().lower() in FORBIDDEN_KEYS:
+                          fail("forbidden coordinate/assertion key %r at %s"
+                               % (key, where))
+                      reject_forbidden_keys(child, where + "." + str(key))
+              elif isinstance(value, list):
+                  for index, child in enumerate(value):
+                      reject_forbidden_keys(child, "%s[%d]" % (where, index))
+
+          freeze_path = EVAL_DIR / "candidate_freeze.json"
+          manifest_path = EVAL_DIR / "generation_manifest.json"
+          if sha256_file(freeze_path) != EXPECTED_FREEZE_SHA256:
+              fail("candidate_freeze.json hash mismatch")
+          if sha256_file(manifest_path) != EXPECTED_MANIFEST_SHA256:
+              fail("generation_manifest.json hash mismatch")
+          freeze = json.loads(freeze_path.read_text(encoding="utf-8"))
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          if freeze.get("schema") != "kimi-nav120-candidate-freeze-v1":
+              fail("unexpected candidate freeze schema")
+          if manifest.get("schema") != "kimi-nav120-generation-manifest-v1":
+              fail("unexpected generation manifest schema")
+          if freeze.get("generation_manifest_sha256") != EXPECTED_MANIFEST_SHA256:
+              fail("freeze manifest hash does not match generation_manifest.json")
+          if (freeze.get("source_input_manifest_sha256")
+                  != manifest.get("source_input_manifest_sha256")):
+              fail("freeze/manifest source input hash mismatch")
+          if manifest.get("candidate_count") != len(FIXED_TASKS):
+              fail("manifest candidate_count must equal 8")
+          if manifest.get("all_tasks_retained") is not True:
+              fail("manifest all_tasks_retained must be true")
+          if manifest.get("benchmark_modified") is not False:
+              fail("manifest benchmark_modified must be false")
+
+          freeze_hashes = freeze.get("candidate_hashes")
+          if (not isinstance(freeze_hashes, dict)
+                  or set(freeze_hashes) != set(FIXED_TASKS)):
+              fail("freeze candidate_hashes must contain exactly the fixed eight tasks")
+
+          entries = manifest.get("candidates")
+          if not isinstance(entries, list) or len(entries) != len(FIXED_TASKS):
+              fail("manifest candidates must contain exactly the fixed eight tasks")
+          manifest_by_id = {}
+          for entry in entries:
+              if not isinstance(entry, dict):
+                  fail("manifest candidate entry is not an object")
+              task_id = entry.get("task_id")
+              if task_id in manifest_by_id:
+                  fail("duplicate manifest candidate task_id: %r" % task_id)
+              manifest_by_id[task_id] = entry
+          if set(manifest_by_id) != set(FIXED_TASKS):
+              fail("manifest candidate task ids must equal the fixed eight")
+
+          candidates_dir = EVAL_DIR / "candidates"
+          actual_names = sorted(path.name for path in candidates_dir.iterdir())
+          expected_names = sorted(task_id + ".json" for task_id in FIXED_IDS)
+          if actual_names != expected_names:
+              fail("candidates dir must contain only the fixed eight JSON files; got %s"
+                   % actual_names)
+
+          staged_replay = BENCH_TRACK_A / "generated_replay.py"
+          if not staged_replay.is_file():
+              fail("generated_replay.py was not staged into bench/bench/track_a")
+          if sha256_file(staged_replay) != sha256_file(EVAL_DIR / "generated_replay.py"):
+              fail("staged generated_replay.py differs from eval-repo copy")
+
+          slots = []
+          for task_id in FIXED_IDS:
+              app = FIXED_TASKS[task_id]
+              entry = manifest_by_id[task_id]
+              if entry.get("app") != app:
+                  fail("manifest app mismatch for %s" % task_id)
+              if entry.get("path") != "candidates/%s.json" % task_id:
+                  fail("manifest path mismatch for %s" % task_id)
+              candidate_path = candidates_dir / (task_id + ".json")
+              actual_hash = sha256_file(candidate_path)
+              if actual_hash != freeze_hashes[task_id]:
+                  fail("candidate hash mismatch vs freeze for %s" % task_id)
+              if actual_hash != entry.get("sha256"):
+                  fail("candidate hash mismatch vs manifest for %s" % task_id)
+              try:
+                  candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
+              except Exception as exc:
+                  fail("candidate %s is not valid JSON: %s" % (task_id, exc))
+              if not isinstance(candidate, dict):
+                  fail("candidate %s must be a JSON object" % task_id)
+              extra_keys = sorted(set(candidate) - ALLOWED_TOP_LEVEL)
+              if extra_keys:
+                  fail("candidate %s has unexpected top-level keys: %s"
+                       % (task_id, extra_keys))
+              reject_forbidden_keys(candidate, where=task_id)
+              task_path = TASKS_DIR / task_id / "task.json"
+              try:
+                  task = G.load_task(task_path)
+                  if task.get("id") != task_id or task.get("app") != app:
+                      fail("public task metadata mismatch for %s" % task_id)
+                  validated_actions, _raw_actions, verified = G.validate_candidate(
+                      candidate, task, task_path)
+              except G.ReplayFailure as exc:
+                  fail("%s: %s: %s" % (task_id, exc.error_class, exc.message))
+              if set(verified) != {"task.json", "spec_agent.md"}:
+                  fail("candidate %s did not verify both public task and spec hashes"
+                       % task_id)
+              if len(validated_actions) != entry.get("action_count"):
+                  fail("manifest action_count mismatch for %s" % task_id)
+              slots.append({
+                  "slot": len(slots) + 1,
+                  "task_id": task_id,
+                  "app": app,
+                  "candidate_path": str(candidate_path),
+                  "candidate_sha256": actual_hash,
+                  "public_task_sha256": verified["task.json"],
+                  "public_spec_sha256": verified["spec_agent.md"],
+                  "action_count": len(validated_actions),
+                  "valid": True,
+              })
+
+          report = {
+              "schema": "kimi-nav120-generated-validation-v1",
+              "mode": os.environ.get("MODE", "generated"),
+              "task_set": "tasks_nav120",
+              "fixed_task_ids": FIXED_IDS,
+              "candidate_count": len(FIXED_IDS),
+              "candidate_freeze_sha256": EXPECTED_FREEZE_SHA256,
+              "generation_manifest_sha256": EXPECTED_MANIFEST_SHA256,
+              "generated_replay_sha256": sha256_file(EVAL_DIR / "generated_replay.py"),
+              "all_valid": True,
+              "slots": slots,
+          }
+          pathlib.Path("runs").mkdir(parents=True, exist_ok=True)
+          pathlib.Path("runs/generated_validation.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8")
+          print("GENERATED_VALIDATION slots=%d all_valid=true freeze=%s"
+                % (len(slots), EXPECTED_FREEZE_SHA256))
+          PY
+
+      - name: Download base APK
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BENCH_PAT }}
+          APP: ${{ matrix.app }}
+        run: |
+          mkdir -p apk
+          for i in 1 2 3 4 5; do
+            gh release download apks-v1 -p "${APP}-base.apk" \
+              -R AIGeeksGroup/MobileEngine --clobber -D apk && break
+            echo "download attempt $i failed, retrying"; sleep 5
+          done
+          ls -la apk
+          test -f "apk/${APP}-base.apk"
+
+      - name: Enable /dev/kvm
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        run: |
+          ls -l /dev/kvm || true
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Grade ${{ matrix.app }}
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP: ${{ matrix.app }}
+          TASKS: ${{ steps.task_filter.outputs.task_ids }}
+          BENCH: ${{ github.workspace }}/bench
+          APK: ${{ github.workspace }}/apk/${{ matrix.app }}-base.apk
+          OUT: ${{ github.workspace }}/runs
+          SERIAL: emulator-5554
+          RUNNER: generated_replay.py
+          ME_TASK_SET: tasks_nav120
+          ME_GENERATED_DIR: ${{ github.workspace }}/kimi_nav120_test_pipeline_v1/candidates
+          ME_GENERATED_NOOP: ${{ github.event.inputs.mode == 'generated_noop' && '1' || '0' }}
+          PYTHONPATH: ${{ github.workspace }}/bench/bench/track_a
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash "$BENCH/bench/track_a/track_a_emulator.sh"
+
+      - name: Upload results
+        if: always() && steps.task_filter.outputs.has_tasks == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: track_a_generated-${{ matrix.app }}-${{ github.event.inputs.mode }}
+          path: |
+            runs/*.json
+            runs/*_requirements.txt
+            runs/*_feed_server.log
+            kimi_nav120_test_pipeline_v1/candidate_freeze.json
+            kimi_nav120_test_pipeline_v1/generation_manifest.json
+          retention-days: 14
+          if-no-files-found: warn

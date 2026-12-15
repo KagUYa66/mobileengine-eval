@@ -1,0 +1,65 @@
+{
+  "schema": "kimi-nav120-generation-manifest-v1",
+  "source_input_manifest_sha256": "2acf76fa8b54560040ad3c7f34cc9c165d4176308bad650c7ffddb59f77cb23f",
+  "candidate_count": 8,
+  "all_tasks_retained": true,
+  "benchmark_modified": false,
+  "candidates": [
+    {
+      "task_id": "calendar-03",
+      "app": "calendar",
+      "path": "candidates/calendar-03.json",
+      "sha256": "5ed3e12375121205aeccc133aa6d9d698aba3b0717d0c186156c4e66998a8d9a",
+      "action_count": 1
+    },
+    {
+      "task_id": "newpipe-07",
+      "app": "newpipe",
+      "path": "candidates/newpipe-07.json",
+      "sha256": "36c70e5d63a279ea1f7a3a14da17fe6f7274931354dd587afc5ed55aafc339ee",
+      "action_count": 2
+    },
+    {
+      "task_id": "uhabits-03",
+      "app": "uhabits",
+      "path": "candidates/uhabits-03.json",
+      "sha256": "8ff81eeba45adab0926ed5a840dc4104d7c65b6a2030186ea03df7a32243e572",
+      "action_count": 1
+    },
+    {
+      "task_id": "tusky-01",
+      "app": "tusky",
+      "path": "candidates/tusky-01.json",
+      "sha256": "a503019f7aac2eb19bb89eaafc43fb7f6a0269d360a5247212e1d7e5b5b93bc0",
+      "action_count": 1
+    },
+    {
+      "task_id": "antennapod-01",
+      "app": "antennapod",
+      "path": "candidates/antennapod-01.json",
+      "sha256": "aa83f66fc4df8f17628db35244ab6c89c36c7ecca51814a1d680250a2981ac42",
+      "action_count": 1
+    },
+    {
+      "task_id": "nextcloudnews-04",
+      "app": "nextcloudnews",
+      "path": "candidates/nextcloudnews-04.json",
+      "sha256": "0d9cbb0c58bd51a22b25d4ca42b3e337c224d5afe72d98498531b7d7297c46a8",
+      "action_count": 1
+    },
+    {
+      "task_id": "markor-02",
+      "app": "markor",
+      "path": "candidates/markor-02.json",
+      "sha256": "7735c1b795d81649de81db390da962843cb77de10fcc8751047c66c91ded8828",
+      "action_count": 1
+    },
+    {
+      "task_id": "privacynotes-07",
+      "app": "privacynotes",
+      "path": "candidates/privacynotes-07.json",
+      "sha256": "e67e6ac515411aaf434bbf27fef6d25a00620a8a27df0c98f75f954ed8d2aed7",
+      "action_count": 1
+    }
+  ]
+}

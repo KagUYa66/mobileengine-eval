@@ -1,0 +1,26 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "tusky-01",
+  "app": "tusky",
+  "generator": {
+    "model_identity": "kimi-k3.1-pro[1m]",
+    "harness": "Claude Code VSCode interactive main session"
+  },
+  "public_task_sha256": "9686f6164a7211a7efa75605fe67fb7cae846ae5bb91a17c1224374362343b54",
+  "public_spec_sha256": "50287f2c29ca615af7bf017085b3503500105f9fa6d1d5e62d0f058a4bbb3689",
+  "actions": [
+    {
+      "type": "tap_text",
+      "selector": "What's an instance?",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "inputs/evidence/tusky/app/src/main/res/values/strings.xml",
+      "sha256": "6042f3f8e7a3b7c01cc1c2876e90e34c150bf21ed813633b6d55a4c449f83f60",
+      "quote": "<string name=\"link_whats_an_instance\">What\\'s an instance?</string>"
+    }
+  ],
+  "ambiguity_notes": []
+}

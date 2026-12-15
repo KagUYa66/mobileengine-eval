@@ -1,0 +1,26 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "antennapod-01",
+  "app": "antennapod",
+  "generator": {
+    "model_identity": "kimi-k3.1-pro[1m]",
+    "harness": "Claude Code VSCode interactive main session"
+  },
+  "public_task_sha256": "2e8f9c81b98e11a80872fc9ea284e69f83ce176eed27005be021fd8bf9cd7ab5",
+  "public_spec_sha256": "05abd5fe260db490f50520dfabcd10e71f90c8e557907e39952ea2908dcd9efe",
+  "actions": [
+    {
+      "type": "tap_text",
+      "selector": "More",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "inputs/evidence/antennapod/ui/i18n/src/main/res/values/strings.xml",
+      "sha256": "02ac7d73d15b219c38382a1e207b9feefad6cb0d1ce4ea4ab5a346a37f29ae5a",
+      "quote": "<string name=\"overflow_more\">More</string>"
+    }
+  ],
+  "ambiguity_notes": []
+}

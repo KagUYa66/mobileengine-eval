@@ -1,0 +1,26 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "uhabits-03",
+  "app": "uhabits",
+  "generator": {
+    "model_identity": "kimi-k3.1-pro[1m]",
+    "harness": "Claude Code VSCode interactive main session"
+  },
+  "public_task_sha256": "cf508b357a542704ddb078f0d1af4082f2376c201751ccb1ec87540c31b17941",
+  "public_spec_sha256": "333e9d6c67f7ebdacdab9192a59310a06aefe210e526876b118e9c0890ff0bfe",
+  "actions": [
+    {
+      "type": "tap_cd",
+      "selector": "Add habit",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "inputs/evidence/uhabits/uhabits-android/src/main/res/values/strings.xml",
+      "sha256": "c8573597b96a1ba726672b57a2cd7f5f0975cebadc21b464f83d7816f8460cda",
+      "quote": "<string name=\"add_habit\">Add habit</string>"
+    }
+  ],
+  "ambiguity_notes": []
+}

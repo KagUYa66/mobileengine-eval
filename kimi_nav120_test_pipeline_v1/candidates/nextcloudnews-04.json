@@ -1,0 +1,26 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "nextcloudnews-04",
+  "app": "nextcloudnews",
+  "generator": {
+    "model_identity": "kimi-k3.1-pro[1m]",
+    "harness": "Claude Code VSCode interactive main session"
+  },
+  "public_task_sha256": "bf09a6640dedd1085cff4e5196e9287492fae6f5f86da3b811945e097570cfb6",
+  "public_spec_sha256": "540eb64661e14d2e3987f0f2ef1aebde1809b97f407348406bc9d1c9d977dbc5",
+  "actions": [
+    {
+      "type": "tap_text",
+      "selector": "Manual login",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "inputs/evidence/nextcloudnews/News-Android-App/src/main/res/values/strings.xml",
+      "sha256": "3e7bd7beace4e9655c67a5f92cec094a19e05d5f03f91dbcd108b64a96078b1d",
+      "quote": "<string name=\"login_manual\">Manual login</string>"
+    }
+  ],
+  "ambiguity_notes": []
+}

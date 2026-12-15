@@ -1,0 +1,28 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "markor-02",
+  "app": "markor",
+  "generator": {
+    "model_identity": "kimi-k3.1-pro[1m]",
+    "harness": "Claude Code VSCode interactive main session"
+  },
+  "public_task_sha256": "a0193ece6efd0b35202e2efe2305363c6bd092844fbf036167a063a8b073cd8a",
+  "public_spec_sha256": "6d5db64cd9cbb7bca66f50eda7d6e0cc115ce95b140b33860857fddf8ba288dd",
+  "actions": [
+    {
+      "type": "tap_id",
+      "selector": "nav_todo",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "inputs/evidence/markor/app/src/main/res/menu/main__bottom_nav.xml",
+      "sha256": "b1720fb81a1a30a7417e34bc7bb502e0b824edd068be15f32116bcf6726e8703",
+      "quote": "android:id=\"@+id/nav_todo\""
+    }
+  ],
+  "ambiguity_notes": [
+    "Use the stable bottom-navigation resource id for the public To-Do tab."
+  ]
+}

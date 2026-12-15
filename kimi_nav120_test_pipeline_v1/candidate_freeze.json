@@ -1,0 +1,18 @@
+{
+  "schema": "kimi-nav120-candidate-freeze-v1",
+  "status": "frozen_before_hidden_oracle_or_execution",
+  "source_input_manifest_sha256": "2acf76fa8b54560040ad3c7f34cc9c165d4176308bad650c7ffddb59f77cb23f",
+  "generation_script_sha256": "45164e0bdea279b681e5deb6eb1a3748d6047913b6c768150d2320fc7d5c6b77",
+  "generation_provenance_sha256": "335d1109c53375e8ab9df433560bcf00e0cc902c0676d13c9ab907d09c88cfd5",
+  "generation_manifest_sha256": "d4d52f372a9e10d619338326bda4f94a38308472e566a83717af2ac6aa9f69c9",
+  "candidate_hashes": {
+    "calendar-03": "5ed3e12375121205aeccc133aa6d9d698aba3b0717d0c186156c4e66998a8d9a",
+    "newpipe-07": "36c70e5d63a279ea1f7a3a14da17fe6f7274931354dd587afc5ed55aafc339ee",
+    "uhabits-03": "8ff81eeba45adab0926ed5a840dc4104d7c65b6a2030186ea03df7a32243e572",
+    "tusky-01": "a503019f7aac2eb19bb89eaafc43fb7f6a0269d360a5247212e1d7e5b5b93bc0",
+    "antennapod-01": "aa83f66fc4df8f17628db35244ab6c89c36c7ecca51814a1d680250a2981ac42",
+    "nextcloudnews-04": "0d9cbb0c58bd51a22b25d4ca42b3e337c224d5afe72d98498531b7d7297c46a8",
+    "markor-02": "7735c1b795d81649de81db390da962843cb77de10fcc8751047c66c91ded8828",
+    "privacynotes-07": "e67e6ac515411aaf434bbf27fef6d25a00620a8a27df0c98f75f954ed8d2aed7"
+  }
+}

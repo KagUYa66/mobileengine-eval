@@ -1,0 +1,26 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "privacynotes-07",
+  "app": "privacynotes",
+  "generator": {
+    "model_identity": "kimi-k3.1-pro[1m]",
+    "harness": "Claude Code VSCode interactive main session"
+  },
+  "public_task_sha256": "434805cecebc6b9a17816d792fabe83c1de2bbfa8599be5f425becb1d5341edd",
+  "public_spec_sha256": "3e35433841af9af27b991e1a737ec082be5d044f8b780e8baffabcd126a604b2",
+  "actions": [
+    {
+      "type": "tap_cd",
+      "selector": "Open navigation drawer",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "inputs/evidence/privacynotes/app/src/main/res/values/strings.xml",
+      "sha256": "a54323927f28e3c5347f997b29338403a571b9aa68c528f19ff3a77b3a9af900",
+      "quote": "<string name=\"navigation_drawer_open\">Open navigation drawer</string>"
+    }
+  ],
+  "ambiguity_notes": []
+}

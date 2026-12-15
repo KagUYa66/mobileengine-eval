@@ -1,0 +1,26 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "calendar-03",
+  "app": "calendar",
+  "generator": {
+    "model_identity": "kimi-k3.1-pro[1m]",
+    "harness": "Claude Code VSCode interactive main session"
+  },
+  "public_task_sha256": "40706654a4ec495681738fef799bf227dd456a7540f477256950475784f8e384",
+  "public_spec_sha256": "a19c074c670abe3517b45bb82f634e4a0831cba74469c70483ec2eaf1700084d",
+  "actions": [
+    {
+      "type": "tap_cd",
+      "selector": "Change view",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "inputs/evidence/calendar/app/src/main/res/values/strings.xml",
+      "sha256": "5dc664afc210cf4bbb965c3424fb34c17142fed346e2ddebf545e0b46eafbe44",
+      "quote": "<string name=\"change_view\">Change view</string>"
+    }
+  ],
+  "ambiguity_notes": []
+}

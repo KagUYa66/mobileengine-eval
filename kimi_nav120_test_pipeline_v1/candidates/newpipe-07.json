@@ -1,0 +1,36 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "newpipe-07",
+  "app": "newpipe",
+  "generator": {
+    "model_identity": "kimi-k3.1-pro[1m]",
+    "harness": "Claude Code VSCode interactive main session"
+  },
+  "public_task_sha256": "0a3b2413b16cb2d01756e5de31475e698d8a502a82f5a8ab702e018b88433048",
+  "public_spec_sha256": "6c30c6eb0d6440fc4ca107e633983c8257cbfbcab4195ac71100b5c40771743e",
+  "actions": [
+    {
+      "type": "tap_cd",
+      "selector": "Open Drawer",
+      "citation_index": 0
+    },
+    {
+      "type": "tap_text",
+      "selector": "Bookmarked Playlists",
+      "citation_index": 1
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "inputs/evidence/newpipe/app/src/main/res/values/strings.xml",
+      "sha256": "0812584223738487907d903f6c64c49b022f5102b32689e1acbfd46707507d00",
+      "quote": "<string name=\"drawer_open\">Open Drawer</string>"
+    },
+    {
+      "path": "inputs/evidence/newpipe/app/src/main/res/values/strings.xml",
+      "sha256": "0812584223738487907d903f6c64c49b022f5102b32689e1acbfd46707507d00",
+      "quote": "<string name=\"tab_bookmarks\">Bookmarked Playlists</string>"
+    }
+  ],
+  "ambiguity_notes": []
+}
