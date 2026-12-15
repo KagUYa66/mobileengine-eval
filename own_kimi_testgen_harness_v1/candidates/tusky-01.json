@@ -1,0 +1,49 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "tusky-01",
+  "app": "tusky",
+  "generator": {
+    "harness": "own_kimi_testgen_harness_v1",
+    "model": "k3.1-pro",
+    "provider": "kimi_code",
+    "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+    "temperature": 1,
+    "generation_mode": "direct_api_own_agent_loop",
+    "harness_version": "1.0.0",
+    "prompt_template_sha256": "88249739da83172897452f7915ada7c0bf8b626954cf9582527e40f836b15e77",
+    "task_prompt_sha256": "f0c00ff53b26895feb88638ad35680518cc1eeedf562221fadfaf7f0e929b278",
+    "attempt": 1,
+    "model_steps": 4,
+    "tool_calls": 15,
+    "generated_utc": "2026-12-15T08:39:45.461Z"
+  },
+  "public_task_sha256": "54f1f8823c5abfdc1bc467c96b3b4e5bf227bcf00e9817f73b35db3b6ed7e44a",
+  "public_spec_sha256": "065018e939815b148e12996b06efe2c10fc00cc6ebae514403e3e23981accdda",
+  "actions": [
+    {
+      "type": "tap_text",
+      "selector": "What's an instance?",
+      "citation_index": 1
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "tasks/tusky-01/spec_agent.md",
+      "sha256": "065018e939815b148e12996b06efe2c10fc00cc6ebae514403e3e23981accdda",
+      "quote": "在 Tusky 登录页点「What's an instance?」，打开实例说明弹窗。确认弹窗解释了实例地址/域名（例如 mastodon.social、instances.social），并且有 Close 按钮可以关闭。"
+    },
+    {
+      "path": "evidence/tusky/app/src/main/res/values/strings.xml",
+      "sha256": "6042f3f8e7a3b7c01cc1c2876e90e34c150bf21ed813633b6d55a4c449f83f60",
+      "quote": "    <string name=\"link_whats_an_instance\">What\\'s an instance?</string>"
+    },
+    {
+      "path": "evidence/tusky/app/src/main/java/com/keylesspalace/tusky/components/login/LoginActivity.kt",
+      "sha256": "b376f3fb7f1c50ac1efb7e4a6500c28cf058dc97aed548b15f7654772a93e7b3",
+      "quote": "        binding.whatsAnInstanceTextView.setOnClickListener {\n            val dialog = MaterialAlertDialogBuilder(this)\n                .setMessage(R.string.dialog_whats_an_instance)\n                .setPositiveButton(R.string.action_close, null)\n                .show()"
+    }
+  ],
+  "ambiguity_notes": [
+    "The Close button is part of the dialog state to verify; the spec does not explicitly request dismissing the dialog, so the sequence stops after opening it."
+  ]
+}

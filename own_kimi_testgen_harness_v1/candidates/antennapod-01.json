@@ -1,0 +1,54 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "antennapod-01",
+  "app": "antennapod",
+  "generator": {
+    "harness": "own_kimi_testgen_harness_v1",
+    "model": "k3.1-pro",
+    "provider": "kimi_code",
+    "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+    "temperature": 1,
+    "generation_mode": "direct_api_own_agent_loop",
+    "harness_version": "1.0.0",
+    "prompt_template_sha256": "88249739da83172897452f7915ada7c0bf8b626954cf9582527e40f836b15e77",
+    "task_prompt_sha256": "26fbe72385e44c02fc4b05cdcf683b722bc07d0057848a015582c4013ba1501f",
+    "attempt": 1,
+    "model_steps": 7,
+    "tool_calls": 25,
+    "generated_utc": "2026-12-15T08:41:25.979Z"
+  },
+  "public_task_sha256": "a54d927fcdbf2b621df7ab20e3805dedaaefabfcd9b5e255d02695fba5134baa",
+  "public_spec_sha256": "6208983eaf8eaa0e7d7c6147604f494d5570398a6f72ba35b4ee72931e2bc0b9",
+  "actions": [
+    {
+      "type": "tap_id",
+      "selector": "bottom_navigation_more",
+      "citation_index": 1
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "tasks/antennapod-01/spec_agent.md",
+      "sha256": "6208983eaf8eaa0e7d7c6147604f494d5570398a6f72ba35b4ee72931e2bc0b9",
+      "quote": "点击底部导航的 More，确认进入更多功能页。"
+    },
+    {
+      "path": "evidence/antennapod/app/src/main/java/de/danoeh/antennapod/ui/screen/drawer/BottomNavigation.java",
+      "sha256": "d48c404ab0be40d0e859afd97f99d20df539c081dd54d2fa7cb9a0054e712e57",
+      "quote": "        MenuItem moreItem = menu.add(0, R.id.bottom_navigation_more, 0, context.getString(R.string.overflow_more));\n        moreItem.setIcon(R.drawable.dots_vertical);"
+    },
+    {
+      "path": "evidence/antennapod/ui/i18n/src/main/res/values/strings.xml",
+      "sha256": "02ac7d73d15b219c38382a1e207b9feefad6cb0d1ce4ea4ab5a346a37f29ae5a",
+      "quote": "    <string name=\"overflow_more\">More</string>"
+    },
+    {
+      "path": "evidence/antennapod/app/src/main/res/layout/main.xml",
+      "sha256": "f44a609d1a64e89de8929587a63884e2182b14edcc3b345747e5fabc3acab437",
+      "quote": "    <com.google.android.material.bottomnavigation.BottomNavigationView\n        android:id=\"@+id/bottomNavigationView\""
+    }
+  ],
+  "ambiguity_notes": [
+    "The More menu item uses R.id.bottom_navigation_more and its title resolves to the exact English label More."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "markor-02",
+  "app": "markor",
+  "generator": {
+    "harness": "own_kimi_testgen_harness_v1",
+    "model": "k3.1-pro",
+    "provider": "kimi_code",
+    "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+    "temperature": 1,
+    "generation_mode": "direct_api_own_agent_loop",
+    "harness_version": "1.0.0",
+    "prompt_template_sha256": "88249739da83172897452f7915ada7c0bf8b626954cf9582527e40f836b15e77",
+    "task_prompt_sha256": "2f724fa8c6aa43014c60f86d1f4bcbf774480df107c3208002a6886901c959d8",
+    "attempt": 1,
+    "model_steps": 11,
+    "tool_calls": 23,
+    "generated_utc": "2026-12-15T08:44:02.536Z"
+  },
+  "public_task_sha256": "89fe3778f4a8b19a232c326a91949e86be035ebe42168971afcc0dfe31abfd15",
+  "public_spec_sha256": "f83f75f9a3abfa88ee785d5a7b08bd4d2a94d40b4eae9459f48d7bdb03794fc5",
+  "actions": [
+    {
+      "type": "tap_id",
+      "selector": "nav_todo",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "evidence/markor/app/src/main/res/menu/main__bottom_nav.xml",
+      "sha256": "b1720fb81a1a30a7417e34bc7bb502e0b824edd068be15f32116bcf6726e8703",
+      "quote": "    <item\n        android:id=\"@+id/nav_todo\"\n        android:icon=\"@drawable/ic_assignment_turned_in_black_24dp\"\n        android:title=\"@string/todo\" />"
+    }
+  ],
+  "ambiguity_notes": []
+}

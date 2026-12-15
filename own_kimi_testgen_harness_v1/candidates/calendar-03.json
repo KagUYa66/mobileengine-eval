@@ -1,0 +1,44 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "calendar-03",
+  "app": "calendar",
+  "generator": {
+    "harness": "own_kimi_testgen_harness_v1",
+    "model": "k3.1-pro",
+    "provider": "kimi_code",
+    "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+    "temperature": 1,
+    "generation_mode": "direct_api_own_agent_loop",
+    "harness_version": "1.0.0",
+    "prompt_template_sha256": "88249739da83172897452f7915ada7c0bf8b626954cf9582527e40f836b15e77",
+    "task_prompt_sha256": "e308ea1c57d73d94fead261e0130a5ab16372b45252f2fa61448ccff3e8b94b9",
+    "attempt": 1,
+    "model_steps": 5,
+    "tool_calls": 18,
+    "generated_utc": "2026-12-15T08:34:13.793Z"
+  },
+  "public_task_sha256": "4a78a10d4bb89d74c1f47c9e9b8320503685566610a9670693048565ced23ed1",
+  "public_spec_sha256": "0ecaa0d82b52f3e7aa7010ca8b32f3216abcff29a75872bbc915e81a2cb06033",
+  "actions": [
+    {
+      "type": "tap_id",
+      "selector": "change_view",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "evidence/calendar/app/src/main/res/menu/menu_main.xml",
+      "sha256": "0d1ba1a4675e60583480bc5e72fe642a1d8bfcaee79523a1ecbd2ccf9af1bab7",
+      "quote": "    <item\n        android:id=\"@+id/change_view\"\n        android:icon=\"@drawable/ic_change_view_vector\"\n        android:title=\"@string/change_view\"\n        app:showAsAction=\"always\" />"
+    },
+    {
+      "path": "evidence/calendar/app/src/main/kotlin/com/simplemobiletools/calendar/pro/activities/MainActivity.kt",
+      "sha256": "781df7a6d262e2cc2fa92d9a5e8fc3bb39e701d97386d4b052665e22cef3af67",
+      "quote": "                R.id.change_view -> showViewDialog()"
+    }
+  ],
+  "ambiguity_notes": [
+    "The always-visible toolbar menu item has resource-id suffix change_view and opens the view-selection dialog."
+  ]
+}

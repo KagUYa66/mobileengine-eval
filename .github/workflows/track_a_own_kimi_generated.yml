@@ -1,0 +1,398 @@
+name: track_a_own_kimi_generated
+
+# Deterministic replay of the frozen own-harness direct-Kimi generated actions
+# on the unchanged Navigation120 task set (tasks_nav120). Generation is done
+# separately and locally; this workflow never supplies model credentials and
+# the replay runner has no model path.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "comma-separated subset of the fixed eight pilot task ids"
+        default: "calendar-03,newpipe-07,uhabits-03,tusky-01,antennapod-01,nextcloudnews-04,markor-02,privacynotes-07"
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        app: [aegis, antennapod, calendar, feeder, forecastie, gallery, markor,
+              newpipe, nextcloudnews, notes, owncloud, privacynotes, transistor,
+              tusky, uhabits, vinyl]
+    steps:
+      - name: Checkout eval repo
+        uses: actions/checkout@v4
+
+      - name: Checkout private benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+
+      - id: task_filter
+        name: Validate fixed task selection and check this app
+        env:
+          APP: ${{ matrix.app }}
+          TASKS: ${{ github.event.inputs.tasks }}
+          TASK_SET: tasks_nav120
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          FIXED = {
+              "calendar-03": "calendar",
+              "newpipe-07": "newpipe",
+              "uhabits-03": "uhabits",
+              "tusky-01": "tusky",
+              "antennapod-01": "antennapod",
+              "nextcloudnews-04": "nextcloudnews",
+              "markor-02": "markor",
+              "privacynotes-07": "privacynotes",
+          }
+          raw = os.environ.get("TASKS", "").strip()
+          if raw:
+              wanted = [item.strip() for item in raw.split(",") if item.strip()]
+              if len(wanted) != len(set(wanted)):
+                  raise SystemExit("duplicate task ids in tasks input")
+              extra = sorted(set(wanted) - set(FIXED))
+              if extra:
+                  raise SystemExit(
+                      "rejecting task ids outside the fixed eight: %s" % extra)
+          else:
+              wanted = list(FIXED)
+          root = pathlib.Path("bench/bench/track_a") / os.environ["TASK_SET"]
+          if not root.is_dir():
+              raise SystemExit("missing task set directory: %s" % root)
+          selected = []
+          for task_id in wanted:
+              if FIXED[task_id] != os.environ["APP"]:
+                  continue
+              task_path = root / task_id / "task.json"
+              if not task_path.is_file():
+                  raise SystemExit(
+                      "fixed task missing from %s: %s" % (os.environ["TASK_SET"], task_id))
+              task = json.loads(task_path.read_text(encoding="utf-8"))
+              if task.get("id") != task_id or task.get("app") != os.environ["APP"]:
+                  raise SystemExit("public task metadata mismatch for %s" % task_id)
+              selected.append(task_id)
+          print("requested tasks:", wanted)
+          print("selected tasks:", selected)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write("has_tasks=" + str(bool(selected)).lower() + "\n")
+              handle.write("task_ids=" + ",".join(selected) + "\n")
+          PY
+
+      - name: Stage generated replay and verify frozen own Kimi package
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        run: |
+          cp own_kimi_testgen_harness_v1/generated_replay.py bench/bench/track_a/generated_replay.py
+          mkdir -p runs
+          PYTHONPATH="$GITHUB_WORKSPACE/bench/bench/track_a" python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sys
+
+          EVAL_DIR = pathlib.Path("own_kimi_testgen_harness_v1")
+          BENCH_TRACK_A = pathlib.Path("bench/bench/track_a")
+          TASKS_DIR = BENCH_TRACK_A / "tasks_nav120"
+          FIXED_TASKS = {
+              "calendar-03": "calendar",
+              "newpipe-07": "newpipe",
+              "uhabits-03": "uhabits",
+              "tusky-01": "tusky",
+              "antennapod-01": "antennapod",
+              "nextcloudnews-04": "nextcloudnews",
+              "markor-02": "markor",
+              "privacynotes-07": "privacynotes",
+          }
+          FIXED_IDS = list(FIXED_TASKS)
+          EXPECTED_EXECUTION_MANIFEST_SHA256 = (
+              "cd55f96981cb025ec6453b486da4b08740c6689bdbac95fe1ce3433cfbfb372e")
+          EXPECTED_ORIGINAL_FREEZE_SHA256 = (
+              "1bf301a2a4c917a8dfbbd6cb36c62486e654a4b886e720e012330e0836f51779")
+          EXPECTED_SOURCE_INPUT_MANIFEST_SHA256 = (
+              "2acf76fa8b54560040ad3c7f34cc9c165d4176308bad650c7ffddb59f77cb23f")
+          EXPECTED_HARNESS = "own_kimi_testgen_harness_v1"
+          EXPECTED_PROVIDER = "kimi_code"
+          EXPECTED_MODEL = "k3.1-pro"
+          EXPECTED_ENDPOINT = "https://api.kimi.com/coding/v1/chat/completions"
+          HASH_POLICY = "lf_normalized_utf8_text"
+          ALLOWED_TOP_LEVEL = {
+              "schema", "task_id", "app", "generator",
+              "public_task_sha256", "public_spec_sha256", "actions",
+              "source_citations", "ambiguity_notes",
+          }
+
+          sys.path.insert(0, str(BENCH_TRACK_A.resolve()))
+          import generated_replay as G
+
+          FORBIDDEN_KEYS = (set(G.FORBIDDEN_SELECTOR_KEYS)
+                            | set(G.FORBIDDEN_ASSERTION_KEYS))
+
+          def fail(message):
+              raise SystemExit("generated_validation_failed: " + message)
+
+          def sha256_bytes(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def sha256_file(path):
+              return sha256_bytes(path.read_bytes())
+
+          def lf_sha256(path, label):
+              data = path.read_bytes()
+              if b"\r\n" in data:
+                  fail("%s is not LF; public files must be LF for raw replay hashes"
+                       % label)
+              try:
+                  data.decode("utf-8")
+              except UnicodeDecodeError:
+                  fail("%s is not valid UTF-8" % label)
+              return sha256_bytes(data)
+
+          def reject_forbidden_keys(value, where="$"):
+              if isinstance(value, dict):
+                  for key, child in value.items():
+                      if str(key).strip().lower() in FORBIDDEN_KEYS:
+                          fail("forbidden coordinate/assertion key %r at %s"
+                               % (key, where))
+                      reject_forbidden_keys(child, where + "." + str(key))
+              elif isinstance(value, list):
+                  for index, child in enumerate(value):
+                      reject_forbidden_keys(child, "%s[%d]" % (where, index))
+
+          manifest_path = EVAL_DIR / "execution_manifest.json"
+          if sha256_file(manifest_path) != EXPECTED_EXECUTION_MANIFEST_SHA256:
+              fail("execution_manifest.json raw hash mismatch")
+          manifest_bytes = manifest_path.read_bytes()
+          if b"\r\n" in manifest_bytes:
+              fail("execution_manifest.json must be LF")
+          manifest = json.loads(manifest_bytes.decode("utf-8"))
+          if not isinstance(manifest, dict):
+              fail("execution_manifest.json must be a JSON object")
+          if manifest.get("schema") != "own-kimi-execution-manifest-v1":
+              fail("unexpected execution manifest schema")
+          if manifest.get("harness") != EXPECTED_HARNESS:
+              fail("execution manifest harness mismatch")
+          if manifest.get("provider") != EXPECTED_PROVIDER:
+              fail("execution manifest provider mismatch")
+          if manifest.get("model") != EXPECTED_MODEL:
+              fail("execution manifest model mismatch")
+          temperature = manifest.get("temperature")
+          if isinstance(temperature, bool) or temperature != 1:
+              fail("execution manifest temperature must be 1")
+          if manifest.get("endpoint") != EXPECTED_ENDPOINT:
+              fail("execution manifest endpoint mismatch")
+          if manifest.get("hash_policy") != HASH_POLICY:
+              fail("execution manifest hash_policy must be LF normalized")
+          if manifest.get("public_hash_policy") != HASH_POLICY:
+              fail("execution manifest public_hash_policy must be LF normalized")
+          if manifest.get("candidate_count") != len(FIXED_TASKS):
+              fail("execution manifest candidate_count must equal 8")
+          if manifest.get("fixed_task_ids") != FIXED_IDS:
+              fail("execution manifest fixed_task_ids must be the exact fixed eight")
+          if manifest.get("fixed_task_apps") != FIXED_TASKS:
+              fail("execution manifest fixed_task_apps must be the exact fixed eight")
+          if manifest.get("all_slots_retained") is not True:
+              fail("execution manifest all_slots_retained must be true")
+          if manifest.get("benchmark_modified") is not False:
+              fail("execution manifest benchmark_modified must be false")
+          if (manifest.get("original_candidate_freeze_sha256")
+                  != EXPECTED_ORIGINAL_FREEZE_SHA256):
+              fail("execution manifest original_candidate_freeze_sha256 mismatch")
+          if (manifest.get("source_input_manifest_sha256")
+                  != EXPECTED_SOURCE_INPUT_MANIFEST_SHA256):
+              fail("execution manifest source_input_manifest_sha256 mismatch")
+
+          candidate_hashes = manifest.get("candidate_raw_sha256")
+          if (not isinstance(candidate_hashes, dict)
+                  or set(candidate_hashes) != set(FIXED_TASKS)):
+              fail("execution manifest candidate_raw_sha256 must map exactly the fixed eight")
+          action_counts = manifest.get("candidate_action_counts")
+          if (not isinstance(action_counts, dict)
+                  or set(action_counts) != set(FIXED_TASKS)):
+              fail("execution manifest candidate_action_counts must map exactly the fixed eight")
+          public_hashes = manifest.get("public_hashes")
+          if (not isinstance(public_hashes, dict)
+                  or set(public_hashes) != set(FIXED_TASKS)):
+              fail("execution manifest public_hashes must map exactly the fixed eight")
+
+          candidates_dir = EVAL_DIR / "candidates"
+          if not candidates_dir.is_dir():
+              fail("missing own_kimi_testgen_harness_v1/candidates directory")
+          actual_names = sorted(path.name for path in candidates_dir.iterdir())
+          expected_names = sorted(task_id + ".json" for task_id in FIXED_IDS)
+          if actual_names != expected_names:
+              fail("candidates dir must contain only the fixed eight JSON files; got %s"
+                   % actual_names)
+
+          staged_replay = BENCH_TRACK_A / "generated_replay.py"
+          if not staged_replay.is_file():
+              fail("generated_replay.py was not staged into bench/bench/track_a")
+          staged_runner_hash = sha256_file(staged_replay)
+          if staged_runner_hash != sha256_file(EVAL_DIR / "generated_replay.py"):
+              fail("staged generated_replay.py differs from eval-repo copy")
+          if manifest.get("generated_replay_sha256") != staged_runner_hash:
+              fail("execution manifest generated_replay_sha256 mismatch")
+
+          slots = []
+          for task_id in FIXED_IDS:
+              app = FIXED_TASKS[task_id]
+              pub = public_hashes[task_id]
+              if not isinstance(pub, dict) or pub.get("app") != app:
+                  fail("manifest public_hashes app mismatch for %s" % task_id)
+              candidate_path = candidates_dir / (task_id + ".json")
+              candidate_raw = candidate_path.read_bytes()
+              if b"\r\n" in candidate_raw:
+                  fail("candidate %s must be LF" % task_id)
+              actual_hash = sha256_bytes(candidate_raw)
+              if actual_hash != candidate_hashes[task_id]:
+                  fail("candidate raw hash mismatch vs manifest for %s" % task_id)
+              try:
+                  candidate = json.loads(candidate_raw.decode("utf-8"))
+              except Exception as exc:
+                  fail("candidate %s is not valid JSON: %s" % (task_id, exc))
+              if not isinstance(candidate, dict):
+                  fail("candidate %s must be a JSON object" % task_id)
+              extra_keys = sorted(set(candidate) - ALLOWED_TOP_LEVEL)
+              if extra_keys:
+                  fail("candidate %s has unexpected top-level keys: %s"
+                       % (task_id, extra_keys))
+              if candidate.get("schema") != "kimi-generated-test-actions-v1":
+                  fail("candidate %s schema mismatch" % task_id)
+              if candidate.get("task_id") != task_id or candidate.get("app") != app:
+                  fail("candidate %s task/app metadata mismatch" % task_id)
+              reject_forbidden_keys(candidate, where=task_id)
+              task_path = TASKS_DIR / task_id / "task.json"
+              spec_path = TASKS_DIR / task_id / "spec_agent.md"
+              if not task_path.is_file() or not spec_path.is_file():
+                  fail("public task/spec missing from tasks_nav120 for %s" % task_id)
+              actual_task_hash = lf_sha256(task_path, "%s task.json" % task_id)
+              actual_spec_hash = lf_sha256(spec_path, "%s spec_agent.md" % task_id)
+              if actual_task_hash != pub.get("task_sha256"):
+                  fail("public task hash mismatch vs manifest for %s" % task_id)
+              if actual_spec_hash != pub.get("spec_sha256"):
+                  fail("public spec hash mismatch vs manifest for %s" % task_id)
+              if candidate.get("public_task_sha256") != pub.get("task_sha256"):
+                  fail("candidate public task hash mismatch vs manifest for %s" % task_id)
+              if candidate.get("public_spec_sha256") != pub.get("spec_sha256"):
+                  fail("candidate public spec hash mismatch vs manifest for %s" % task_id)
+              try:
+                  task = G.load_task(task_path)
+                  if task.get("id") != task_id or task.get("app") != app:
+                      fail("public task metadata mismatch for %s" % task_id)
+                  validated_actions, _raw_actions, verified = G.validate_candidate(
+                      candidate, task, task_path)
+              except G.ReplayFailure as exc:
+                  fail("%s: %s: %s" % (task_id, exc.error_class, exc.message))
+              if set(verified) != {"task.json", "spec_agent.md"}:
+                  fail("candidate %s did not verify both public task and spec hashes"
+                       % task_id)
+              if verified["task.json"] != actual_task_hash:
+                  fail("replay task hash mismatch for %s" % task_id)
+              if verified["spec_agent.md"] != actual_spec_hash:
+                  fail("replay spec hash mismatch for %s" % task_id)
+              expected_count = action_counts[task_id]
+              if (isinstance(expected_count, bool)
+                      or not isinstance(expected_count, int)
+                      or expected_count < 1):
+                  fail("invalid manifest action count for %s" % task_id)
+              if len(validated_actions) != expected_count:
+                  fail("manifest action_count mismatch for %s" % task_id)
+              slots.append({
+                  "slot": len(slots) + 1,
+                  "task_id": task_id,
+                  "app": app,
+                  "candidate_path": str(candidate_path),
+                  "candidate_sha256": actual_hash,
+                  "public_task_sha256": actual_task_hash,
+                  "public_spec_sha256": actual_spec_hash,
+                  "action_count": len(validated_actions),
+                  "valid": True,
+              })
+
+          report = {
+              "schema": "own-kimi-generated-validation-v1",
+              "task_set": "tasks_nav120",
+              "fixed_task_ids": FIXED_IDS,
+              "candidate_count": len(FIXED_IDS),
+              "execution_manifest_sha256": EXPECTED_EXECUTION_MANIFEST_SHA256,
+              "original_candidate_freeze_sha256": EXPECTED_ORIGINAL_FREEZE_SHA256,
+              "generated_replay_sha256": staged_runner_hash,
+              "all_valid": True,
+              "slots": slots,
+          }
+          pathlib.Path("runs").mkdir(parents=True, exist_ok=True)
+          pathlib.Path("runs/generated_validation.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8")
+          print("GENERATED_VALIDATION slots=%d all_valid=true manifest=%s"
+                % (len(slots), EXPECTED_EXECUTION_MANIFEST_SHA256))
+          PY
+
+      - name: Download base APK
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BENCH_PAT }}
+          APP: ${{ matrix.app }}
+        run: |
+          mkdir -p apk
+          for i in 1 2 3 4 5; do
+            gh release download apks-v1 -p "${APP}-base.apk" \
+              -R AIGeeksGroup/MobileEngine --clobber -D apk && break
+            echo "download attempt $i failed, retrying"; sleep 5
+          done
+          ls -la apk
+          test -f "apk/${APP}-base.apk"
+
+      - name: Enable /dev/kvm
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        run: |
+          ls -l /dev/kvm || true
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Grade ${{ matrix.app }}
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP: ${{ matrix.app }}
+          TASKS: ${{ steps.task_filter.outputs.task_ids }}
+          BENCH: ${{ github.workspace }}/bench
+          APK: ${{ github.workspace }}/apk/${{ matrix.app }}-base.apk
+          OUT: ${{ github.workspace }}/runs
+          SERIAL: emulator-5554
+          RUNNER: generated_replay.py
+          ME_TASK_SET: tasks_nav120
+          ME_GENERATED_DIR: ${{ github.workspace }}/own_kimi_testgen_harness_v1/candidates
+          ME_GENERATED_NOOP: "0"
+          PYTHONPATH: ${{ github.workspace }}/bench/bench/track_a
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash "$BENCH/bench/track_a/track_a_emulator.sh"
+
+      - name: Upload results
+        if: always() && steps.task_filter.outputs.has_tasks == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: track_a_own_kimi-${{ matrix.app }}-generated
+          path: |
+            runs/*.json
+            runs/*_requirements.txt
+            runs/*_feed_server.log
+            own_kimi_testgen_harness_v1/execution_manifest.json
+          retention-days: 14
+          if-no-files-found: warn

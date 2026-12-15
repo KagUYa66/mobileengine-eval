@@ -1,0 +1,98 @@
+{
+  "schema": "own-kimi-execution-manifest-v1",
+  "harness": "own_kimi_testgen_harness_v1",
+  "provider": "kimi_code",
+  "model": "k3.1-pro",
+  "temperature": 1,
+  "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+  "hash_policy": "lf_normalized_utf8_text",
+  "public_hash_policy": "lf_normalized_utf8_text",
+  "generated_replay_sha256": "325a52cf0870e1e70caede51794432d67530a233f1e8c59db10ae27ea5512378",
+  "candidate_count": 8,
+  "fixed_task_ids": [
+    "calendar-03",
+    "newpipe-07",
+    "uhabits-03",
+    "tusky-01",
+    "antennapod-01",
+    "nextcloudnews-04",
+    "markor-02",
+    "privacynotes-07"
+  ],
+  "fixed_task_apps": {
+    "calendar-03": "calendar",
+    "newpipe-07": "newpipe",
+    "uhabits-03": "uhabits",
+    "tusky-01": "tusky",
+    "antennapod-01": "antennapod",
+    "nextcloudnews-04": "nextcloudnews",
+    "markor-02": "markor",
+    "privacynotes-07": "privacynotes"
+  },
+  "candidate_raw_sha256": {
+    "calendar-03": "883c1033b86307d745d633f056ec6d7e175ed635b7b61289e2e698979f161381",
+    "newpipe-07": "0bb62227da271b9ef3bfa7f7e720a295e62841a669d2a4a639919837af71765d",
+    "uhabits-03": "d5f9cefedd85151ec2f35c5d608f7db279e98e989f78488f1015a87b89eeca58",
+    "tusky-01": "e80ef03ff7e4927babc29d589bc558baa258043d12f9a9b90d02ba9dbcb8361f",
+    "antennapod-01": "44f471d0ed3e7ca708dcc9a4881476adf35b771275fffce0ab6f3f66f2cc834d",
+    "nextcloudnews-04": "9e5841dfd99ff8901290d3b64bb0bbc3696de6031622ef1ad6677b1a52e3364c",
+    "markor-02": "bd4a77892b9f3c6292635b95d09251b3ded9afd52b860cb5402243af8f44da28",
+    "privacynotes-07": "bcf01a0e06931c4de10b2b7f9208a56d93f789ab1c083614f1510cd49508ad0b"
+  },
+  "candidate_action_counts": {
+    "calendar-03": 1,
+    "newpipe-07": 2,
+    "uhabits-03": 1,
+    "tusky-01": 1,
+    "antennapod-01": 1,
+    "nextcloudnews-04": 1,
+    "markor-02": 1,
+    "privacynotes-07": 1
+  },
+  "public_hashes": {
+    "calendar-03": {
+      "app": "calendar",
+      "task_sha256": "4a78a10d4bb89d74c1f47c9e9b8320503685566610a9670693048565ced23ed1",
+      "spec_sha256": "0ecaa0d82b52f3e7aa7010ca8b32f3216abcff29a75872bbc915e81a2cb06033"
+    },
+    "newpipe-07": {
+      "app": "newpipe",
+      "task_sha256": "5e90eb4f7b1d922af98e7b830a721c3c78d07bc4d80beb889f612ff5efcd85d7",
+      "spec_sha256": "5a13699c9747ad17eb50b93092a667991c04c5a680e745cc0007e8805c5e5660"
+    },
+    "uhabits-03": {
+      "app": "uhabits",
+      "task_sha256": "7a6df2b2b9ea92e55a8f8aa5c85b9338027a069d282a6acfcfca3b1827738006",
+      "spec_sha256": "8b161f97a160f3d0a8a2fc84532c10d3bf3d9cb98e064caba470cec1327a75d8"
+    },
+    "tusky-01": {
+      "app": "tusky",
+      "task_sha256": "54f1f8823c5abfdc1bc467c96b3b4e5bf227bcf00e9817f73b35db3b6ed7e44a",
+      "spec_sha256": "065018e939815b148e12996b06efe2c10fc00cc6ebae514403e3e23981accdda"
+    },
+    "antennapod-01": {
+      "app": "antennapod",
+      "task_sha256": "a54d927fcdbf2b621df7ab20e3805dedaaefabfcd9b5e255d02695fba5134baa",
+      "spec_sha256": "6208983eaf8eaa0e7d7c6147604f494d5570398a6f72ba35b4ee72931e2bc0b9"
+    },
+    "nextcloudnews-04": {
+      "app": "nextcloudnews",
+      "task_sha256": "375ffc77117c73523f8623f572def2e625f2c7c785bda94580107d91bba51ef7",
+      "spec_sha256": "64793e0a85e89e91c0bf3601a9df1fa8d31c95325f44bde9042008f833364f41"
+    },
+    "markor-02": {
+      "app": "markor",
+      "task_sha256": "89fe3778f4a8b19a232c326a91949e86be035ebe42168971afcc0dfe31abfd15",
+      "spec_sha256": "f83f75f9a3abfa88ee785d5a7b08bd4d2a94d40b4eae9459f48d7bdb03794fc5"
+    },
+    "privacynotes-07": {
+      "app": "privacynotes",
+      "task_sha256": "598333d8f562888405b88164da5b42fa728f27aad2d86b1c1804ac419e50af2b",
+      "spec_sha256": "4fe32f8d9fee2dec78caa10c8565b7482ae86971fd6852ec0885a051dbf08ab1"
+    }
+  },
+  "original_candidate_freeze_sha256": "1bf301a2a4c917a8dfbbd6cb36c62486e654a4b886e720e012330e0836f51779",
+  "source_input_manifest_sha256": "2acf76fa8b54560040ad3c7f34cc9c165d4176308bad650c7ffddb59f77cb23f",
+  "all_slots_retained": true,
+  "benchmark_modified": false
+}

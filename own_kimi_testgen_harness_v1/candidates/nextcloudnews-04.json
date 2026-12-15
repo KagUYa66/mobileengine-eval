@@ -1,0 +1,47 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "nextcloudnews-04",
+  "app": "nextcloudnews",
+  "generator": {
+    "harness": "own_kimi_testgen_harness_v1",
+    "model": "k3.1-pro",
+    "provider": "kimi_code",
+    "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+    "temperature": 1,
+    "generation_mode": "direct_api_own_agent_loop",
+    "harness_version": "1.0.0",
+    "prompt_template_sha256": "88249739da83172897452f7915ada7c0bf8b626954cf9582527e40f836b15e77",
+    "task_prompt_sha256": "f41ade64fd9f29f5cc7661ce9988e2a19520d3d7fd4447b2e2ad720a32814d5a",
+    "attempt": 1,
+    "model_steps": 4,
+    "tool_calls": 14,
+    "generated_utc": "2026-12-15T08:42:44.184Z"
+  },
+  "public_task_sha256": "375ffc77117c73523f8623f572def2e625f2c7c785bda94580107d91bba51ef7",
+  "public_spec_sha256": "64793e0a85e89e91c0bf3601a9df1fa8d31c95325f44bde9042008f833364f41",
+  "actions": [
+    {
+      "type": "tap_id",
+      "selector": "tv_manual_login",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "evidence/nextcloudnews/News-Android-App/src/main/res/layout/activity_login_dialog.xml",
+      "sha256": "cee4a3e0080406b1d875f42b15afb3b16e2d7eea319e41fcca326fe8cca1fef9",
+      "quote": "        <TextView\n            android:id=\"@+id/tv_manual_login\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"16dp\"\n            android:layout_marginBottom=\"16dp\"\n            android:gravity=\"center\"\n            android:text=\"@string/login_manual\"\n            android:textColor=\"@color/material_grey_100\" />"
+    },
+    {
+      "path": "evidence/nextcloudnews/News-Android-App/src/main/res/values/strings.xml",
+      "sha256": "3e7bd7beace4e9655c67a5f92cec094a19e05d5f03f91dbcd108b64a96078b1d",
+      "quote": "    <string name=\"login_manual\">Manual login</string>"
+    },
+    {
+      "path": "evidence/nextcloudnews/News-Android-App/src/main/java/de/luhmer/owncloudnewsreader/LoginDialogActivity.java",
+      "sha256": "29826ebb2239901eb568757691684b9cf1fd32e72699b4f5e214940969d150d7",
+      "quote": "    public void manualLogin() {\n        binding.oldLoginWrapper.setVisibility(View.VISIBLE);\n    }"
+    }
+  ],
+  "ambiguity_notes": []
+}

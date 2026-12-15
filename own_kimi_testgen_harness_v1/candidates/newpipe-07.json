@@ -1,0 +1,57 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "newpipe-07",
+  "app": "newpipe",
+  "generator": {
+    "harness": "own_kimi_testgen_harness_v1",
+    "model": "k3.1-pro",
+    "provider": "kimi_code",
+    "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+    "temperature": 1,
+    "generation_mode": "direct_api_own_agent_loop",
+    "harness_version": "1.0.0",
+    "prompt_template_sha256": "88249739da83172897452f7915ada7c0bf8b626954cf9582527e40f836b15e77",
+    "task_prompt_sha256": "bc3d5b806efeb5cbbb23b4a50429ce83a50b2af7b02c0a3e195d5d6fef47c2ea",
+    "attempt": 1,
+    "model_steps": 4,
+    "tool_calls": 23,
+    "generated_utc": "2026-12-15T08:36:06.322Z"
+  },
+  "public_task_sha256": "5e90eb4f7b1d922af98e7b830a721c3c78d07bc4d80beb889f612ff5efcd85d7",
+  "public_spec_sha256": "5a13699c9747ad17eb50b93092a667991c04c5a680e745cc0007e8805c5e5660",
+  "actions": [
+    {
+      "type": "tap_cd",
+      "selector": "Open Drawer",
+      "citation_index": 0
+    },
+    {
+      "type": "tap_text",
+      "selector": "Bookmarked Playlists",
+      "citation_index": 2
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "evidence/newpipe/app/src/main/res/values/strings.xml",
+      "sha256": "0812584223738487907d903f6c64c49b022f5102b32689e1acbfd46707507d00",
+      "quote": "<string name=\"drawer_open\">Open Drawer</string>"
+    },
+    {
+      "path": "evidence/newpipe/app/src/main/java/org/schabi/newpipe/MainActivity.java",
+      "sha256": "65f6417b29559cfd580219671e2291514fba5c1b3c1fdf50af1f97c17ec4b8fc",
+      "quote": "        toggle = new ActionBarDrawerToggle(this, mainBinding.getRoot(),\n                toolbarLayoutBinding.toolbar, R.string.drawer_open, R.string.drawer_close);"
+    },
+    {
+      "path": "evidence/newpipe/app/src/main/res/values/strings.xml",
+      "sha256": "0812584223738487907d903f6c64c49b022f5102b32689e1acbfd46707507d00",
+      "quote": "<string name=\"tab_bookmarks\">Bookmarked Playlists</string>"
+    },
+    {
+      "path": "evidence/newpipe/app/src/main/java/org/schabi/newpipe/MainActivity.java",
+      "sha256": "65f6417b29559cfd580219671e2291514fba5c1b3c1fdf50af1f97c17ec4b8fc",
+      "quote": "        drawerLayoutBinding.navigation.getMenu()\n                .add(R.id.menu_tabs_group, ITEM_ID_BOOKMARKS, ORDER, R.string.tab_bookmarks)\n                .setIcon(R.drawable.ic_bookmark);"
+    }
+  ],
+  "ambiguity_notes": []
+}

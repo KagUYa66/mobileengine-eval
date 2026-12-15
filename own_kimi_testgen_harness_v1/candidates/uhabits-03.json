@@ -1,0 +1,49 @@
+{
+  "schema": "kimi-generated-test-actions-v1",
+  "task_id": "uhabits-03",
+  "app": "uhabits",
+  "generator": {
+    "harness": "own_kimi_testgen_harness_v1",
+    "model": "k3.1-pro",
+    "provider": "kimi_code",
+    "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+    "temperature": 1,
+    "generation_mode": "direct_api_own_agent_loop",
+    "harness_version": "1.0.0",
+    "prompt_template_sha256": "88249739da83172897452f7915ada7c0bf8b626954cf9582527e40f836b15e77",
+    "task_prompt_sha256": "d05c0166aeae3f03421e1d0fa145783260c49a1635a83888945eb62f2aa7dc3a",
+    "attempt": 1,
+    "model_steps": 6,
+    "tool_calls": 21,
+    "generated_utc": "2026-12-15T08:37:24.424Z"
+  },
+  "public_task_sha256": "7a6df2b2b9ea92e55a8f8aa5c85b9338027a069d282a6acfcfca3b1827738006",
+  "public_spec_sha256": "8b161f97a160f3d0a8a2fc84532c10d3bf3d9cb98e064caba470cec1327a75d8",
+  "actions": [
+    {
+      "type": "tap_id",
+      "selector": "actionCreateHabit",
+      "citation_index": 0
+    }
+  ],
+  "source_citations": [
+    {
+      "path": "evidence/uhabits/uhabits-android/src/main/res/menu/list_habits.xml",
+      "sha256": "b5a5d0e13f5306c4413d1302c86a3c3b692e89c4f6bbc5708d4bc1a5ec24828b",
+      "quote": "        <item\n            android:id=\"@+id/actionCreateHabit\"\n            android:enabled=\"true\"\n            android:icon=\"?iconAdd\"\n            android:title=\"@string/add_habit\"\n            app:showAsAction=\"always\"/>"
+    },
+    {
+      "path": "evidence/uhabits/uhabits-android/src/main/res/values/strings.xml",
+      "sha256": "c8573597b96a1ba726672b57a2cd7f5f0975cebadc21b464f83d7816f8460cda",
+      "quote": "    <string name=\"add_habit\">Add habit</string>"
+    },
+    {
+      "path": "evidence/uhabits/uhabits-android/src/main/res/layout/select_habit_type.xml",
+      "sha256": "17e29067c0c13d794083399eff8e4abf8c97692a2aa67767fa906a06788a867d",
+      "quote": "    <LinearLayout\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:id=\"@+id/buttonYesNo\"\n        style=\"@style/SelectHabitTypeButton\">\n\n        <TextView\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            style=\"@style/SelectHabitTypeButtonTitle\"\n            android:text=\"@string/yes_or_no\" />\n\n        <TextView\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            style=\"@style/SelectHabitTypeButtonBody\"\n            android:text=\"@string/yes_or_no_example\" />\n    </LinearLayout>\n\n    <LinearLayout\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:id=\"@+id/buttonMeasurable\"\n        style=\"@style/SelectHabitTypeButton\">\n\n        <TextView\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            style=\"@style/SelectHabitTypeButtonTitle\"\n            android:text=\"@string/measurable\" />\n\n        <TextView\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            style=\"@style/SelectHabitTypeButtonBody\"\n            android:text=\"@string/measurable_example\" />\n    </LinearLayout>"
+    }
+  ],
+  "ambiguity_notes": [
+    "The toolbar item is exposed as resource-id actionCreateHabit, with its title resolved to \"Add habit\"; no type option is selected because the requested end state is the type chooser."
+  ]
+}
