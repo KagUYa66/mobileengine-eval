@@ -6,8 +6,8 @@
     "model_identity": "kimi-k3.1-pro[1m]",
     "harness": "Claude Code VSCode interactive main session"
   },
-  "public_task_sha256": "2e8f9c81b98e11a80872fc9ea284e69f83ce176eed27005be021fd8bf9cd7ab5",
-  "public_spec_sha256": "05abd5fe260db490f50520dfabcd10e71f90c8e557907e39952ea2908dcd9efe",
+  "public_task_sha256": "a54d927fcdbf2b621df7ab20e3805dedaaefabfcd9b5e255d02695fba5134baa",
+  "public_spec_sha256": "6208983eaf8eaa0e7d7c6147604f494d5570398a6f72ba35b4ee72931e2bc0b9",
   "actions": [
     {
       "type": "tap_text",

@@ -123,9 +123,9 @@ jobs:
           }
           FIXED_IDS = list(FIXED_TASKS)
           EXPECTED_FREEZE_SHA256 = (
-              "3d5de918c61c701d70ca20f566d07773753e20aded196b0548aad57fff97c9d5")
+              "b103efe0b9bf2ba7f80e37a6f670cfa26ecc0926dabc4102e421629c80b1ddb4")
           EXPECTED_MANIFEST_SHA256 = (
-              "480387d4c2221f38b60fbfcb3909b24a14e22e5ce6e5fa76f1f5fee9f7d6069d")
+              "8ce01e184a38cc2c0ddde729b85e37c9f8f2e0807d29e767deeb3a9f1e4fa382")
           ALLOWED_TOP_LEVEL = {
               "schema", "task_id", "app", "generator",
               "public_task_sha256", "public_spec_sha256", "actions",

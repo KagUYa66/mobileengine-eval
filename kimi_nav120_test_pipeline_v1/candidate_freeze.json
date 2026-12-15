@@ -4,17 +4,19 @@
   "source_input_manifest_sha256": "2acf76fa8b54560040ad3c7f34cc9c165d4176308bad650c7ffddb59f77cb23f",
   "generation_script_sha256": "45164e0bdea279b681e5deb6eb1a3748d6047913b6c768150d2320fc7d5c6b77",
   "generation_provenance_sha256": "335d1109c53375e8ab9df433560bcf00e0cc902c0676d13c9ab907d09c88cfd5",
-  "generation_manifest_sha256": "480387d4c2221f38b60fbfcb3909b24a14e22e5ce6e5fa76f1f5fee9f7d6069d",
+  "generation_manifest_sha256": "8ce01e184a38cc2c0ddde729b85e37c9f8f2e0807d29e767deeb3a9f1e4fa382",
   "candidate_hashes": {
-    "calendar-03": "ce3af295205fa6b244b71a1b375822116d96312eed230e5afee8824bdf00ec49",
-    "newpipe-07": "86e29002d30ee9795a212b32026f54ecdb2ae2ea8baf02ec1bd0947129059130",
-    "uhabits-03": "20dbebb19f0381e6cb72e58570c836c9a03290eab369966b31af91d3ba96f529",
-    "tusky-01": "4d45ce295203b4edea1d33fdb8e1ba628467643a582c8d00771a9c0f0995c0eb",
-    "antennapod-01": "f07e3172bdb674d4b7f51fefa9847c9aa496dde5f7e2ccf323f795c8f2999675",
-    "nextcloudnews-04": "1f69459fa38c0fdf544834dabf563a3c2798e0d39e5a15bcbea5656f977a361d",
-    "markor-02": "763aaf45df4d8d01dd3af11aaf4cfb4a6a1ef7819ba39c8fbe126638b97ac19a",
-    "privacynotes-07": "c5a097b1aa4219535d6f7acaeeb850896513aa60de23e88840f529d6655aaa06"
+    "calendar-03": "1d9c54cc129b8b4ae39005b159a62f91792a1a07d5c83695084412676402499a",
+    "newpipe-07": "64d712f045a311f43ff71c5a09c6fc1546d2c209481b666dcbd40bac76b96e4c",
+    "uhabits-03": "3d5d587dc047e5ff87e54426ed983a93147637cf02aeac8ab575944397e65299",
+    "tusky-01": "0ced4d177e638396e44391764061e06d7194d65bd3ba3254e6c5f48c5231c838",
+    "antennapod-01": "706ee31e525c21417e3a317ab60e1eda3ce8cbe2622eaa6a82a5f3af6d73fe40",
+    "nextcloudnews-04": "c7140fe187ad5b9ad636759926bcbb11f5a2651b1a45678f2dbdc7ee44f72abd",
+    "markor-02": "184e7d895f83ebcd483b30fd9d6ec3078dce4228cd912880f523f860d62b83cc",
+    "privacynotes-07": "d9ec65ba1459cf3bc47e9d47e672f8f6c83d1e91ad386f8788fc4428245ba9a6"
   },
   "execution_hash_basis": "git_blob_lf_actions_and_public_inputs_unchanged",
-  "previous_windows_freeze_sha256": "b46bbafeb44fe5c6d79a17aed7fe60575c03ae822d0f68bbec41dbd7d39024e2"
+  "previous_windows_freeze_sha256": "b46bbafeb44fe5c6d79a17aed7fe60575c03ae822d0f68bbec41dbd7d39024e2",
+  "public_input_hash_basis": "git_blob_lf_same_public_task_and_spec_content",
+  "previous_metadata_only_freeze_sha256": "3d5de918c61c701d70ca20f566d07773753e20aded196b0548aad57fff97c9d5"
 }
