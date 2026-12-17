@@ -1,19 +1,18 @@
 name: track-a-main-repeats
-run-name: ablation-single [${{ github.event.inputs.batch_id }}] [${{ github.event.inputs.model }}]
+run-name: ours-repeats [${{ github.event.inputs.batch_id }}] [${{ github.event.inputs.model }}]
 
 on:
   workflow_dispatch:
     inputs:
       batch_id:
-        description: "idempotent single-run ablation batch"
-        default: "ablation-single-20261217"
+        description: "idempotent Ours-only repeat batch"
+        default: "ours-repeats-20261217"
       model:
         description: "one model per independent queue"
         type: choice
         options: [qwen3.8-27b, qwen4-35b-a3b, deepseek-v4.1-flash-1017]
         default: qwen3.8-27b
       cooldown_seconds:
-        description: "cooldown after each arm"
         default: "360"
 
 permissions:
@@ -21,18 +20,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: ablation-single-${{ github.ref }}-${{ github.event.inputs.batch_id }}-${{ github.event.inputs.model }}
+  group: ours-repeats-${{ github.ref }}-${{ github.event.inputs.batch_id }}-${{ github.event.inputs.model }}
   cancel-in-progress: false
 
 env:
   BENCH_REF: e5a4b9ab6b07448a13945a6e28112de24b0308f4
+  METHOD: ours
 
 jobs:
-  a1:
+  r2:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      METHOD: a1_text
+      REPEAT: "2"
     steps:
       - uses: actions/checkout@v4
       - name: Checkout frozen benchmark
@@ -45,7 +45,7 @@ jobs:
           fetch-depth: 1
       - name: Restore frozen task list
         run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
-      - name: Run and validate arm
+      - name: Dispatch, validate, and cool down
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODEL: ${{ github.event.inputs.model }}
@@ -53,24 +53,24 @@ jobs:
           COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
           WORKFLOW_REF: ${{ github.ref_name }}
           WORKFLOW_SHA: ${{ github.sha }}
-        run: bash ci/track_a_ablations.sh
+        run: bash ci/track_a_main_repeats.sh
       - name: Upload validation ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ablation-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          name: ours-repeat-r2-${{ github.event.inputs.model }}
           path: |
-            ablation-*.ndjson
-            ablation-validation-*.json
+            main-repeat-*.ndjson
+            main-repeat-validation-*.json
           if-no-files-found: warn
           retention-days: 30
 
-  a2:
-    needs: a1
+  r3:
+    needs: r2
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      METHOD: a2_compact
+      REPEAT: "3"
     steps:
       - uses: actions/checkout@v4
       - name: Checkout frozen benchmark
@@ -83,7 +83,7 @@ jobs:
           fetch-depth: 1
       - name: Restore frozen task list
         run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
-      - name: Run and validate arm
+      - name: Dispatch, validate, and cool down
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODEL: ${{ github.event.inputs.model }}
@@ -91,128 +91,14 @@ jobs:
           COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
           WORKFLOW_REF: ${{ github.ref_name }}
           WORKFLOW_SHA: ${{ github.sha }}
-        run: bash ci/track_a_ablations.sh
+        run: bash ci/track_a_main_repeats.sh
       - name: Upload validation ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ablation-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          name: ours-repeat-r3-${{ github.event.inputs.model }}
           path: |
-            ablation-*.ndjson
-            ablation-validation-*.json
-          if-no-files-found: warn
-          retention-days: 30
-
-  a3:
-    needs: a2
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      METHOD: a3_map_raw
-    steps:
-      - uses: actions/checkout@v4
-      - name: Checkout frozen benchmark
-        uses: actions/checkout@v4
-        with:
-          repository: AIGeeksGroup/MobileEngine
-          ref: ${{ env.BENCH_REF }}
-          token: ${{ secrets.BENCH_PAT }}
-          path: bench
-          fetch-depth: 1
-      - name: Restore frozen task list
-        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
-      - name: Run and validate arm
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODEL: ${{ github.event.inputs.model }}
-          BATCH_ID: ${{ github.event.inputs.batch_id }}
-          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
-          WORKFLOW_REF: ${{ github.ref_name }}
-          WORKFLOW_SHA: ${{ github.sha }}
-        run: bash ci/track_a_ablations.sh
-      - name: Upload validation ledger
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ablation-${{ env.METHOD }}-${{ github.event.inputs.model }}
-          path: |
-            ablation-*.ndjson
-            ablation-validation-*.json
-          if-no-files-found: warn
-          retention-days: 30
-
-  a4:
-    needs: a3
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      METHOD: a4_no_fallback
-    steps:
-      - uses: actions/checkout@v4
-      - name: Checkout frozen benchmark
-        uses: actions/checkout@v4
-        with:
-          repository: AIGeeksGroup/MobileEngine
-          ref: ${{ env.BENCH_REF }}
-          token: ${{ secrets.BENCH_PAT }}
-          path: bench
-          fetch-depth: 1
-      - name: Restore frozen task list
-        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
-      - name: Run and validate arm
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODEL: ${{ github.event.inputs.model }}
-          BATCH_ID: ${{ github.event.inputs.batch_id }}
-          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
-          WORKFLOW_REF: ${{ github.ref_name }}
-          WORKFLOW_SHA: ${{ github.sha }}
-        run: bash ci/track_a_ablations.sh
-      - name: Upload validation ledger
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ablation-${{ env.METHOD }}-${{ github.event.inputs.model }}
-          path: |
-            ablation-*.ndjson
-            ablation-validation-*.json
-          if-no-files-found: warn
-          retention-days: 30
-
-  a5:
-    needs: a4
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      METHOD: a5_map_prompt
-    steps:
-      - uses: actions/checkout@v4
-      - name: Checkout frozen benchmark
-        uses: actions/checkout@v4
-        with:
-          repository: AIGeeksGroup/MobileEngine
-          ref: ${{ env.BENCH_REF }}
-          token: ${{ secrets.BENCH_PAT }}
-          path: bench
-          fetch-depth: 1
-      - name: Restore frozen task list
-        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
-      - name: Run and validate arm
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODEL: ${{ github.event.inputs.model }}
-          BATCH_ID: ${{ github.event.inputs.batch_id }}
-          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
-          WORKFLOW_REF: ${{ github.ref_name }}
-          WORKFLOW_SHA: ${{ github.sha }}
-        run: bash ci/track_a_ablations.sh
-      - name: Upload validation ledger
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ablation-${{ env.METHOD }}-${{ github.event.inputs.model }}
-          path: |
-            ablation-*.ndjson
-            ablation-validation-*.json
+            main-repeat-*.ndjson
+            main-repeat-validation-*.json
           if-no-files-found: warn
           retention-days: 30

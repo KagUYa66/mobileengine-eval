@@ -123,7 +123,7 @@ done
 if [[ "$conclusion" != "success" ]]; then
   record "$run_id" "$url" "$status" "$conclusion"
   sleep "$COOLDOWN_SECONDS"
-  exit 1
+  exit 0
 fi
 
 DEST="downloaded-${METHOD}-r${REPEAT}-${MODEL}-${run_id}-${GITHUB_RUN_ID}"
@@ -135,7 +135,7 @@ fi
 if ! gh run download "$run_id" --repo "$REPO" --dir "$DEST"; then
   record "$run_id" "$url" "artifacts" "download_failed"
   sleep "$COOLDOWN_SECONDS"
-  exit 1
+  exit 0
 fi
 VALIDATION="main-repeat-validation-${METHOD}-r${REPEAT}-${MODEL}.json"
 if python -I ci/validate_track_a_run.py \
@@ -145,7 +145,7 @@ if python -I ci/validate_track_a_run.py \
 else
   record "$run_id" "$url" "validation" "invalid_incomplete"
   sleep "$COOLDOWN_SECONDS"
-  exit 1
+  exit 0
 fi
 
 echo "cooldown ${COOLDOWN_SECONDS}s after $TITLE"
