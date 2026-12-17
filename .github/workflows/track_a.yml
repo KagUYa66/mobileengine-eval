@@ -76,6 +76,11 @@ on:
         type: choice
         options: ["off", "on"]
         default: "off"
+      capture_frames:
+        description: "on = capture real adb frames for selected evidence tasks; off = unchanged runner behavior"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
       text_step_cap:
         description: "auto = existing task/sweep cap; explicit values bound only the text-agent loop"
         type: choice
@@ -276,6 +281,7 @@ jobs:
           ME_DROIDRUN_SANDBOX_IMAGE: python:3.12.12-slim-bookworm
           ME_TEXT_COMPACT: ${{ (github.event.inputs.text_compact == 'on' || github.event.inputs.sweep == 'compact') && '1' || '0' }}
           ME_MAP_PROMPT_ONLY: ${{ github.event.inputs.map_prompt_only == 'on' && '1' || '0' }}
+          ME_CAPTURE: ${{ github.event.inputs.capture_frames == 'on' && '1' || '0' }}
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
         with:
           api-level: 36
@@ -295,5 +301,6 @@ jobs:
             runs/*.json
             runs/*_requirements.txt
             runs/*_feed_server.log
+            runs/captures/**
           retention-days: 14
           if-no-files-found: warn
