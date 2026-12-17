@@ -71,6 +71,11 @@ on:
         type: choice
         options: ["off", "on", "failures"]
         default: "off"
+      map_prompt_only:
+        description: "on = A5 map-as-prompt; grounding+BFS only, zero deterministic map actions before text fallback"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
       text_step_cap:
         description: "auto = existing task/sweep cap; explicit values bound only the text-agent loop"
         type: choice
@@ -270,6 +275,7 @@ jobs:
           DROIDRUN_TELEMETRY_ENABLED: "false"
           ME_DROIDRUN_SANDBOX_IMAGE: python:3.12.12-slim-bookworm
           ME_TEXT_COMPACT: ${{ (github.event.inputs.text_compact == 'on' || github.event.inputs.sweep == 'compact') && '1' || '0' }}
+          ME_MAP_PROMPT_ONLY: ${{ github.event.inputs.map_prompt_only == 'on' && '1' || '0' }}
           ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
         with:
           api-level: 36
