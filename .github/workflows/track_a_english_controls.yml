@@ -1,0 +1,97 @@
+name: track-a-english-controls
+run-name: english-controls [${{ github.event.inputs.batch_id }}]
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_id:
+        description: "English reference/no-op validation"
+        default: "nav120-en-controls-20261218"
+      cooldown_seconds:
+        description: "same-model cooldown; controls make no model calls"
+        default: "0"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: english-controls-${{ github.ref }}-${{ github.event.inputs.batch_id }}-controls
+  cancel-in-progress: false
+
+env:
+  BENCH_REF: 1bbd4a5b20a3c218901b4dc18033708cdf271836
+  TASK_SET: tasks_nav120_en_v1
+
+jobs:
+  ref:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CONTROL: ref
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Run and validate control
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_controls.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-control-ref
+          path: |
+            english-control-*.ndjson
+            english-control-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  noop:
+    needs: ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CONTROL: noop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Run and validate control
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_controls.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-control-noop
+          path: |
+            english-control-*.ndjson
+            english-control-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30

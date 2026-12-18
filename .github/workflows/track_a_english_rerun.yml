@@ -1,0 +1,416 @@
+name: track-a-english-rerun
+run-name: english-r1 [${{ github.event.inputs.batch_id }}] [${{ github.event.inputs.model }}]
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_id:
+        description: "idempotent full English method/ablation batch"
+        default: "nav120-en-r1-20261218"
+      controls_run_id:
+        description: "track-a-english-controls run that must complete successfully before model evaluation"
+        required: true
+        default: ""
+      model:
+        description: "one model per independent serial queue"
+        type: choice
+        options: [qwen3.8-27b, qwen4-35b-a3b, deepseek-v4.1-flash-1017]
+        default: qwen3.8-27b
+      cooldown_seconds:
+        description: "same-model cooldown; controls make no model calls"
+        default: "360"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: english-rerun-${{ github.ref }}-${{ github.event.inputs.batch_id }}-${{ github.event.inputs.model }}
+  cancel-in-progress: false
+
+env:
+  BENCH_REF: 1bbd4a5b20a3c218901b4dc18033708cdf271836
+  TASK_SET: tasks_nav120_en_v1
+
+jobs:
+  controls_gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Wait for English controls
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONTROLS_RUN_ID: ${{ github.event.inputs.controls_run_id }}
+        run: |
+          set -euo pipefail
+          test -n "$CONTROLS_RUN_ID"
+          for attempt in $(seq 1 300); do
+            detail=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CONTROLS_RUN_ID}")
+            status=$(jq -r '.status' <<< "$detail")
+            conclusion=$(jq -r '.conclusion // ""' <<< "$detail")
+            echo "controls run=$CONTROLS_RUN_ID status=$status conclusion=$conclusion"
+            if [[ "$status" == "completed" ]]; then
+              [[ "$conclusion" == "success" ]]
+              break
+            fi
+            [[ "$attempt" != "300" ]]
+            sleep 60
+          done
+      - name: Download control validation
+        uses: actions/download-artifact@v4
+        with:
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.inputs.controls_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: english-control-*
+          path: control-validation
+          merge-multiple: true
+      - name: Require reference 120/120 and no-op 0/120
+        run: |
+          python -I - <<'PY'
+          import json, pathlib
+          root = pathlib.Path("control-validation")
+          for control, expected in (("ref", 120), ("noop", 0)):
+              path = root / f"english-control-validation-{control}.json"
+              result = json.loads(path.read_text(encoding="utf-8"))
+              assert result["validation"] == "valid", result["errors"]
+              assert result["task_set"] == "tasks_nav120_en_v1"
+              assert result["n"] == result["task_denominator"] == 120
+              assert result["strict_pass"] == expected, result
+              print(json.dumps({"control": control, "run_id": result["run_id"], "strict_pass": result["strict_pass"], "validation": result["validation"]}))
+          PY
+  ours:
+    needs: controls_gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      METHOD: ours
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Dispatch, validate, and cool down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ github.event.inputs.model }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_rerun.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          path: |
+            english-*.ndjson
+            english-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  androidlab:
+    needs: ours
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      METHOD: androidlab
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Dispatch, validate, and cool down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ github.event.inputs.model }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_rerun.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          path: |
+            english-*.ndjson
+            english-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  t3a:
+    needs: androidlab
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      METHOD: t3a
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Dispatch, validate, and cool down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ github.event.inputs.model }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_rerun.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          path: |
+            english-*.ndjson
+            english-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  a1_text:
+    needs: t3a
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      METHOD: a1_text
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Dispatch, validate, and cool down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ github.event.inputs.model }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_rerun.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          path: |
+            english-*.ndjson
+            english-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  a2_compact:
+    needs: a1_text
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      METHOD: a2_compact
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Dispatch, validate, and cool down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ github.event.inputs.model }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_rerun.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          path: |
+            english-*.ndjson
+            english-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  a3_map_raw:
+    needs: a2_compact
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      METHOD: a3_map_raw
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Dispatch, validate, and cool down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ github.event.inputs.model }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_rerun.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          path: |
+            english-*.ndjson
+            english-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  a4_no_fallback:
+    needs: a3_map_raw
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      METHOD: a4_no_fallback
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Dispatch, validate, and cool down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ github.event.inputs.model }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_rerun.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          path: |
+            english-*.ndjson
+            english-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  a5_map_prompt:
+    needs: a4_no_fallback
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      METHOD: a5_map_prompt
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout frozen English benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ env.BENCH_REF }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Dispatch, validate, and cool down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ github.event.inputs.model }}
+          BATCH_ID: ${{ github.event.inputs.batch_id }}
+          COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: bash ci/track_a_english_rerun.sh
+      - name: Upload validation ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-${{ env.METHOD }}-${{ github.event.inputs.model }}
+          path: |
+            english-*.ndjson
+            english-validation-*.json
+          if-no-files-found: warn
+          retention-days: 30
+  summary:
+    needs: [controls_gate, ours, androidlab, t3a, a1_text, a2_compact, a3_map_raw, a4_no_fallback, a5_map_prompt]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download all arm ledgers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: english-*
+          path: validation-ledgers
+          merge-multiple: true
+      - name: Require eight validated arms
+        env:
+          MODEL: ${{ github.event.inputs.model }}
+        run: |
+          python -I - <<'PY'
+          import json, os, pathlib, sys
+          methods = ["ours", "androidlab", "t3a", "a1_text", "a2_compact", "a3_map_raw", "a4_no_fallback", "a5_map_prompt"]
+          model = os.environ["MODEL"]
+          root = pathlib.Path("validation-ledgers")
+          errors = []
+          summaries = []
+          for method in methods:
+              validation_path = root / f"english-validation-{method}-{model}.json"
+              ledger_path = root / f"english-{method}-{model}.ndjson"
+              if not validation_path.is_file() or not ledger_path.is_file():
+                  errors.append(f"missing final validation or dispatch ledger: {method}")
+                  continue
+              validation = json.loads(validation_path.read_text(encoding="utf-8"))
+              rows = [json.loads(line) for line in ledger_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+              if validation.get("validation") != "valid" or validation.get("n") != 120:
+                  errors.append(f"invalid artifacts: {method}: {validation.get('errors')}")
+              if not rows or rows[-1].get("status") != "validated" or rows[-1].get("conclusion") != "success":
+                  errors.append(f"arm did not finish validated: {method}: {rows[-1] if rows else 'empty ledger'}")
+              summaries.append({"method": method, "run_id": validation.get("run_id"), "success": validation.get("strict_pass"), "uncached": validation.get("uncached_tokens"), "calls": validation.get("api_calls")})
+          print(json.dumps({"model": model, "arms": summaries, "errors": errors}, ensure_ascii=False, indent=2))
+          sys.exit(1 if errors else 0)
+          PY
