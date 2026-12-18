@@ -1,41 +1,37 @@
-name: track-a-main-repeats
-run-name: ours-repeats [${{ github.event.inputs.batch_id }}] [${{ github.event.inputs.model }}]
+name: track-a-english-controls
+run-name: english-controls [${{ github.event.inputs.batch_id }}]
 
 on:
   workflow_dispatch:
     inputs:
       batch_id:
-        description: "idempotent Ours-only repeat batch"
-        default: "ours-repeats-20261217"
-      model:
-        description: "one model per independent queue"
-        type: choice
-        options: [qwen3.8-27b, qwen4-35b-a3b, deepseek-v4.1-flash-1017]
-        default: qwen3.8-27b
+        description: "English reference/no-op validation"
+        default: "nav120-en-controls-20261218"
       cooldown_seconds:
-        default: "360"
+        description: "same-model cooldown; controls make no model calls"
+        default: "0"
 
 permissions:
   actions: write
   contents: read
 
 concurrency:
-  group: ours-repeats-${{ github.ref }}-${{ github.event.inputs.batch_id }}-${{ github.event.inputs.model }}
+  group: english-controls-${{ github.ref }}-${{ github.event.inputs.batch_id }}-controls
   cancel-in-progress: false
 
 env:
-  BENCH_REF: e5a4b9ab6b07448a13945a6e28112de24b0308f4
-  METHOD: ours
+  BENCH_REF: 1bbd4a5b20a3c218901b4dc18033708cdf271836
+  TASK_SET: tasks_nav120_en_v1
 
 jobs:
-  r2:
+  ref:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      REPEAT: "2"
+      CONTROL: ref
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout frozen benchmark
+      - name: Checkout frozen English benchmark
         uses: actions/checkout@v4
         with:
           repository: AIGeeksGroup/MobileEngine
@@ -43,37 +39,35 @@ jobs:
           token: ${{ secrets.BENCH_PAT }}
           path: bench
           fetch-depth: 1
-      - name: Restore frozen task list
-        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
-      - name: Dispatch, validate, and cool down
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Run and validate control
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODEL: ${{ github.event.inputs.model }}
           BATCH_ID: ${{ github.event.inputs.batch_id }}
           COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
           WORKFLOW_REF: ${{ github.ref_name }}
           WORKFLOW_SHA: ${{ github.sha }}
-        run: bash ci/track_a_main_repeats.sh
+        run: bash ci/track_a_english_controls.sh
       - name: Upload validation ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ours-repeat-r2-${{ github.event.inputs.model }}
+          name: english-control-ref
           path: |
-            main-repeat-*.ndjson
-            main-repeat-validation-*.json
+            english-control-*.ndjson
+            english-control-validation-*.json
           if-no-files-found: warn
           retention-days: 30
-
-  r3:
-    needs: r2
+  noop:
+    needs: ref
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      REPEAT: "3"
+      CONTROL: noop
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout frozen benchmark
+      - name: Checkout frozen English benchmark
         uses: actions/checkout@v4
         with:
           repository: AIGeeksGroup/MobileEngine
@@ -81,24 +75,23 @@ jobs:
           token: ${{ secrets.BENCH_PAT }}
           path: bench
           fetch-depth: 1
-      - name: Restore frozen task list
-        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
-      - name: Dispatch, validate, and cool down
+      - name: Restore frozen English task list
+        run: python -I -c "import json; x=json.load(open('bench/bench/track_a/tasks_nav120_en_v1/selection.json')); assert len(x['task_ids']) == 120; print('TASKS=' + ','.join(x['task_ids']))" >> "$GITHUB_ENV"
+      - name: Run and validate control
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODEL: ${{ github.event.inputs.model }}
           BATCH_ID: ${{ github.event.inputs.batch_id }}
           COOLDOWN_SECONDS: ${{ github.event.inputs.cooldown_seconds }}
           WORKFLOW_REF: ${{ github.ref_name }}
           WORKFLOW_SHA: ${{ github.sha }}
-        run: bash ci/track_a_main_repeats.sh
+        run: bash ci/track_a_english_controls.sh
       - name: Upload validation ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ours-repeat-r3-${{ github.event.inputs.model }}
+          name: english-control-noop
           path: |
-            main-repeat-*.ndjson
-            main-repeat-validation-*.json
+            english-control-*.ndjson
+            english-control-validation-*.json
           if-no-files-found: warn
           retention-days: 30
