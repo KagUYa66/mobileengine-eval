@@ -25,7 +25,7 @@ on:
         default: ""
       bench_ref:
         description: "immutable AIGeeksGroup/MobileEngine commit for the benchmark and agent code"
-        default: "1bbd4a5b20a3c218901b4dc18033708cdf271836"
+        default: "805d1ab585f39ecff030000784d4349408cf05af"
       thinking:
         description: "off = send enable_thinking=false, on = leave the model's default"
         type: choice
@@ -44,7 +44,7 @@ on:
       task_set:
         description: "versioned task directory"
         type: choice
-        options: [tasks, tasks_v2, tasks_nav120, tasks_nav120_en_v1]
+        options: [tasks, tasks_v2, tasks_nav120, tasks_nav120_en_v1, tasks_nav120_en_v2]
         default: tasks
       map_gate:
         description: "strict = map signatures; cross_activity = unsigned canonical cross-activity arrival gate"
@@ -117,7 +117,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: AIGeeksGroup/MobileEngine
-          ref: ${{ github.event.inputs.bench_ref || '1bbd4a5b20a3c218901b4dc18033708cdf271836' }}
+          ref: ${{ github.event.inputs.bench_ref || '805d1ab585f39ecff030000784d4349408cf05af' }}
           token: ${{ secrets.BENCH_PAT }}
           path: bench
           fetch-depth: 1
@@ -132,7 +132,7 @@ jobs:
         run: |
           python - <<'PY'
           import json,os,pathlib
-          if os.environ['REQUESTED_RUNNER'] in ('androidlab','droidrun','uicompass') and os.environ['TASK_SET'] not in ('tasks_nav120','tasks_nav120_en_v1'):
+          if os.environ['REQUESTED_RUNNER'] in ('androidlab','droidrun','uicompass') and os.environ['TASK_SET'] not in ('tasks_nav120','tasks_nav120_en_v1','tasks_nav120_en_v2'):
               raise SystemExit('open-source baselines require a versioned Navigation120 task set')
           root=pathlib.Path('bench/bench/track_a')/os.environ['TASK_SET']
           wanted={x.strip() for x in os.environ.get('TASKS','').split(',') if x.strip()}
