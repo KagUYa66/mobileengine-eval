@@ -15,7 +15,7 @@ on:
       runner:
         description: "ref | noop | agent (vision) | map | text | t3a | androidlab | droidrun | uicompass | hybrid"
         type: choice
-        options: [agent, noop, ref, map, text, t3a, androidlab, droidrun, uicompass, hybrid]
+        options: [agent, noop, ref, ref_drop, map, text, t3a, androidlab, droidrun, uicompass, hybrid]
         default: agent
       model:
         description: "base-model id served by ME_API_BASE (empty = qwen3.8-27b)"
@@ -121,6 +121,10 @@ jobs:
           token: ${{ secrets.BENCH_PAT }}
           path: bench
           fetch-depth: 1
+
+      - name: Inject drop-final control runner
+        if: github.event.inputs.runner == 'ref_drop'
+        run: cp control/ref_drop.py bench/bench/track_a/ref_drop.py
 
       - id: task_filter
         name: Check whether this app has selected tasks
@@ -257,7 +261,7 @@ jobs:
           OUT: ${{ github.workspace }}/runs
           SERIAL: emulator-5554
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'noop' && 'noop.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 't3a' && 'agent_t3a.py' || github.event.inputs.runner == 'androidlab' && 'agent_androidlab_react.py' || github.event.inputs.runner == 'droidrun' && 'agent_droidrun.py' || github.event.inputs.runner == 'uicompass' && 'agent_uicompass.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
+          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'ref_drop' && 'ref_drop.py' || github.event.inputs.runner == 'noop' && 'noop.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 't3a' && 'agent_t3a.py' || github.event.inputs.runner == 'androidlab' && 'agent_androidlab_react.py' || github.event.inputs.runner == 'droidrun' && 'agent_droidrun.py' || github.event.inputs.runner == 'uicompass' && 'agent_uicompass.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
           ME_TASK_SET: ${{ github.event.inputs.task_set }}
           ME_DEBUG_UI: ${{ github.event.inputs.runner == 'ref' && '1' || '0' }}
           ME_API_BASE: https://dashscope.aliyuncs.com/compatible-mode/v1
