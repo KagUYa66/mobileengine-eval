@@ -123,7 +123,7 @@ jobs:
           fetch-depth: 1
 
       - name: Inject drop-final control runner
-        if: github.event.inputs.runner == 'ref_drop'
+        if: github.event.inputs.runner == 'ref_drop' || github.event.inputs.runner == 'ref_probe'
         run: cp control/ref_drop.py control/ref_probe.py bench/bench/track_a/
 
       - id: task_filter
