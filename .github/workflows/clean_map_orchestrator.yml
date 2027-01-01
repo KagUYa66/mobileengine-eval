@@ -1,0 +1,98 @@
+name: clean_map_orchestrator
+run-name: clean_map_orchestrator [${{ github.event.inputs.batch_id }}]
+
+on:
+  workflow_dispatch:
+    inputs:
+      clean_map_run_id:
+        description: "completed non-smoke clean_crawl_map.yml run ID producing clean-crawl-map-final"
+        required: true
+        default: ""
+      clean_map_sha256:
+        description: "expected SHA-256 of clean_crawl_map.json"
+        required: true
+        default: ""
+      batch_id:
+        description: "batch identifier for run labels"
+        default: "clean-crawl-20270101"
+      bench_ref:
+        description: "exact benchmark commit used by published baseline records"
+        default: "ca892362d9ecaa2f2d9cb6b227b6f3ab654473e0"
+      arms:
+        description: "comma-separated map arms to run"
+        default: "ours,a5_map_prompt,a3_map_raw,a4_no_fallback"
+      max_repair_rounds:
+        description: "max repair rounds for missing/ledger-invalid tasks only"
+        default: "2"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: clean-map-orchestrator-${{ github.ref }}-${{ github.event.inputs.batch_id }}
+  cancel-in-progress: false
+
+jobs:
+  lane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 420
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        model: [qwen3.8-27b, qwen4-35b-a3b, deepseek-v4.1-flash-1017]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout benchmark metadata for validation
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ github.event.inputs.bench_ref }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+
+      - name: Verify clean map artifact exists and SHA matches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLEAN_MAP_RUN_ID: ${{ github.event.inputs.clean_map_run_id }}
+          CLEAN_MAP_SHA256: ${{ github.event.inputs.clean_map_sha256 }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, subprocess
+          run_id = os.environ["CLEAN_MAP_RUN_ID"]
+          want = os.environ["CLEAN_MAP_SHA256"]
+          subprocess.run(["gh", "run", "download", run_id, "--repo", os.environ["GITHUB_REPOSITORY"],
+                          "--name", "clean-crawl-map-final", "--dir", "verify_map"], check=True)
+          got = hashlib.sha256(open("verify_map/clean_crawl_map.json", "rb").read()).hexdigest()
+          meta = json.load(open("verify_map/clean_crawl_map_meta.json", encoding="utf-8"))
+          assert got == want == meta["map_sha256"], (got, want, meta["map_sha256"])
+          assert meta["app_count"] == 16 and meta["total_pages"] > 0, meta["app_count"]
+          print("Verified clean crawl map SHA:", got, "pages:", meta["total_pages"], "edges:", meta["total_edges"])
+          PY
+
+      - name: Run model lane (${{ matrix.model }})
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_REF: ${{ github.ref_name }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: |
+          python -I ci/run_clean_map_lane.py \
+            --model "${{ matrix.model }}" \
+            --arms "${{ github.event.inputs.arms }}" \
+            --clean-map-run-id "${{ github.event.inputs.clean_map_run_id }}" \
+            --clean-map-sha256 "${{ github.event.inputs.clean_map_sha256 }}" \
+            --bench-ref "${{ github.event.inputs.bench_ref }}" \
+            --batch-id "${{ github.event.inputs.batch_id }}" \
+            --max-repair-rounds "${{ github.event.inputs.max_repair_rounds }}"
+
+      - name: Upload validated lane records and manifests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cleanmap-results-${{ matrix.model }}
+          path: lane_out
+          retention-days: 60
+          if-no-files-found: warn

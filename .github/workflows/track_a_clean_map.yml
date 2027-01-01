@@ -1,0 +1,331 @@
+name: track_a_clean_map
+run-name: track_a_clean_map${{ github.event.inputs.repeat_label != '' && format(' [{0}]', github.event.inputs.repeat_label) || '' }}
+
+# Track A (pure GUI Agent): install a pre-built base APK (downloaded from a
+# private-repo release — no Gradle build, no Maven), run the runner per task,
+# grade with the dual-signature oracle. Benchmark + agent live in the private
+# repo (BENCH_PAT); this public repo only carries the workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "comma-separated task ids (default: all tasks present in the bench)"
+        default: ""
+      runner:
+        description: "ref | noop | agent (vision) | map | text | t3a | androidlab | droidrun | uicompass | hybrid"
+        type: choice
+        options: [agent, noop, ref, map, text, t3a, androidlab, droidrun, uicompass, hybrid]
+        default: agent
+      model:
+        description: "base-model id served by ME_API_BASE (empty = qwen3.8-27b)"
+        default: ""
+      repeat_label:
+        description: "optional display-only independent-run label; does not alter tasks or runner settings"
+        default: ""
+      bench_ref:
+        description: "immutable AIGeeksGroup/MobileEngine commit for the benchmark and agent code"
+        default: "ca892362d9ecaa2f2d9cb6b227b6f3ab654473e0"
+      clean_map_run_id:
+        description: "GHA run id of clean_crawl_map.yml producing clean-crawl-map-final"
+        default: ""
+      clean_map_sha256:
+        description: "expected SHA-256 of clean_crawl_map.json"
+        default: ""
+      thinking:
+        description: "off = send enable_thinking=false, on = leave the model's default"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
+      sweep:
+        description: "control = full ledger only; execute = clean fallback + cap/repeat abort; compact = execute + label-preserving wire compaction"
+        type: choice
+        options: [control, execute, compact]
+        default: control
+      text_compact:
+        description: "on = compact observation wire format only; keeps the selected sweep's other policies unchanged"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
+      task_set:
+        description: "versioned task directory"
+        type: choice
+        options: [tasks, tasks_v2, tasks_nav120, tasks_nav120_en_v1, tasks_nav120_en_v2]
+        default: tasks
+      map_gate:
+        description: "off = no metadata/cross-activity gate; strict = map signatures; cross_activity = metadata gate"
+        type: choice
+        options: [strict, cross_activity, off]
+        default: strict
+      map_finalize:
+        description: "on = ordinary map successes continue to text completion; cross-activity gate successes may finish"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
+      action_ground:
+        description: "on = allow one exact-label post-navigation action with bounded scroll"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
+      map_edge_prefix:
+        description: "auto = add real transitions only for probe-confirmed cache-missing small maps"
+        type: choice
+        options: ["off", "auto"]
+        default: "off"
+      map_handoff:
+        description: "on = all fallback; failures = only after map-stage failure; bounded public map context"
+        type: choice
+        options: ["off", "on", "failures"]
+        default: "off"
+      map_prompt_only:
+        description: "on = A5 map-as-prompt; grounding+BFS only, zero deterministic map actions before text fallback"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
+      capture_frames:
+        description: "on = capture real adb frames for selected evidence tasks; off = unchanged runner behavior"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
+      text_step_cap:
+        description: "auto = existing task/sweep cap; explicit values bound only the text-agent loop"
+        type: choice
+        options: ["auto", "20", "12", "10", "8"]
+        default: "auto"
+      t3a_mode:
+        description: "official = action + summary calls; action_only = identical observations/history without summary call"
+        type: choice
+        options: ["official", "action_only"]
+        default: "official"
+      uicompass_map_run_id:
+        description: "completed track_a_uicompass_maps run containing this app's verified map artifact"
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: track_a_clean_map-${{ github.ref }}-${{ github.event.inputs.repeat_label != '' && github.event.inputs.repeat_label || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event.inputs.runner == 'uicompass' && 360 || github.event.inputs.runner == 'androidlab' && 360 || github.event.inputs.runner == 'droidrun' && 330 || 200 }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        app: [aegis, antennapod, calendar, feeder, forecastie, gallery, markor,
+              newpipe, nextcloudnews, notes, owncloud, privacynotes, transistor,
+              tusky, uhabits, vinyl]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout private benchmark
+        uses: actions/checkout@v4
+        with:
+          repository: AIGeeksGroup/MobileEngine
+          ref: ${{ github.event.inputs.bench_ref || '805d1ab585f39ecff030000784d4349408cf05af' }}
+          token: ${{ secrets.BENCH_PAT }}
+          path: bench
+          fetch-depth: 1
+
+      - id: task_filter
+        name: Check whether this app has selected tasks
+        env:
+          APP: ${{ matrix.app }}
+          TASKS: ${{ github.event.inputs.tasks }}
+          TASK_SET: ${{ github.event.inputs.task_set }}
+          REQUESTED_RUNNER: ${{ github.event.inputs.runner }}
+        run: |
+          python - <<'PY'
+          import json,os,pathlib
+          if os.environ['REQUESTED_RUNNER'] in ('androidlab','droidrun','uicompass') and os.environ['TASK_SET'] not in ('tasks_nav120','tasks_nav120_en_v1','tasks_nav120_en_v2'):
+              raise SystemExit('open-source baselines require a versioned Navigation120 task set')
+          root=pathlib.Path('bench/bench/track_a')/os.environ['TASK_SET']
+          wanted={x.strip() for x in os.environ.get('TASKS','').split(',') if x.strip()}
+          found=[]
+          for path in sorted(root.glob('*/task.json')):
+              task=json.loads(path.read_text(encoding='utf-8'))
+              if task.get('app')==os.environ['APP'] and (not wanted or task.get('id') in wanted):
+                  found.append(task['id'])
+          print('selected tasks:',found)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('has_tasks='+str(bool(found)).lower()+'\n')
+          PY
+
+      - name: Set up baseline Python
+        if: steps.task_filter.outputs.has_tasks == 'true' && (github.event.inputs.runner == 'androidlab' || github.event.inputs.runner == 'droidrun' || github.event.inputs.runner == 'uicompass')
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install DroidRun dependencies
+        if: steps.task_filter.outputs.has_tasks == 'true' && github.event.inputs.runner == 'droidrun'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r bench/bench/track_a/requirements-droidrun.txt
+          python -c "import importlib.metadata as m; assert m.version('droidrun') == '0.3.9'"
+          PYTHONPATH="$GITHUB_WORKSPACE/bench/bench/track_a" python -c "from droidrun.agent.codeact import CodeActAgent; from droidrun.tools import AdbTools; from droidrun_llm import DashScopeCodeActLLM; print('DroidRun adapter imports OK')"
+          mkdir -p runs
+          python -m pip freeze > runs/droidrun_requirements.txt
+          curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 240 \
+            https://github.com/droidrun/droidrun-portal/releases/download/v0.3.9/droidrun-portal-v0.3.9.apk \
+            -o portal.apk
+          echo "b3a24b28e8705e4c6a3366081c555c216b94a096150a1428a9642cd799beea61  portal.apk" | sha256sum -c -
+          docker pull python:3.12.12-slim-bookworm
+
+      - name: Install AndroidLab dependencies
+        if: steps.task_filter.outputs.has_tasks == 'true' && github.event.inputs.runner == 'androidlab'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r bench/bench/track_a/requirements-androidlab.txt
+          PYTHONPATH="$GITHUB_WORKSPACE/bench/bench/track_a" python -c "import agent_androidlab_react; print('AndroidLab adapter imports OK')"
+          mkdir -p runs
+          python -m pip freeze > runs/androidlab_requirements.txt
+
+      - name: Install UICompass dependencies
+        if: steps.task_filter.outputs.has_tasks == 'true' && github.event.inputs.runner == 'uicompass'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r bench/bench/track_a/requirements-uicompass.txt
+          mkdir -p runs
+          python -m pip freeze > runs/uicompass_requirements.txt
+
+      - name: Checkout pinned UICompass
+        if: steps.task_filter.outputs.has_tasks == 'true' && github.event.inputs.runner == 'uicompass'
+        uses: actions/checkout@v4
+        with:
+          repository: YuanzhangLin/UICompass
+          ref: 3e73c38dbacd31efcdaf20e3cc0909af66e228e9
+          path: uicompass-upstream
+          fetch-depth: 1
+
+      - name: Download UICompass map artifact
+        if: steps.task_filter.outputs.has_tasks == 'true' && github.event.inputs.runner == 'uicompass'
+        uses: actions/download-artifact@v4
+        with:
+          repository: KagUYa66/mobileengine-eval
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.inputs.uicompass_map_run_id }}
+          name: uicompass-map-${{ matrix.app }}
+          path: uicompass-map
+
+      - name: Verify UICompass map and build ledger
+        if: steps.task_filter.outputs.has_tasks == 'true' && github.event.inputs.runner == 'uicompass'
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          test -n "${{ github.event.inputs.uicompass_map_run_id }}"
+          python - <<'PY'
+          import hashlib,json,os,pathlib
+          root=pathlib.Path('uicompass-map')
+          app=os.environ['APP']
+          ledger=json.loads((root/f'{app}.uicompass_generation.json').read_text())
+          assert ledger['run_complete'] and not ledger.get('usage_missing'), ledger.get('reason')
+          assert not ledger.get('execution_error'), ledger.get('reason')
+          assert ledger['accounting']=='offline_map_generation'
+          map_path=root/f'{app}.uicompass_map.json'
+          assert hashlib.sha256(map_path.read_bytes()).hexdigest()==ledger['map']['sha256']
+          assert ledger['map']['activities']>0
+          assert ledger['map']['layouts']>0 and ledger['map']['elements']>0
+          if ledger['audit'].get('base_method_nodes',0)>0:
+              assert ledger['audit']['method_calls']>0
+          PY
+
+      - name: Download base APK
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BENCH_PAT }}
+          APP: ${{ matrix.app }}
+        run: |
+          mkdir -p apk
+          for i in 1 2 3 4 5; do
+            gh release download apks-v1 -p "${APP}-base.apk" \
+              -R AIGeeksGroup/MobileEngine --clobber -D apk && break
+            echo "download attempt $i failed, retrying"; sleep 5
+          done
+          ls -la apk
+          test -f "apk/${APP}-base.apk"
+
+      - name: Download clean crawl map
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.inputs.clean_map_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: clean-crawl-map-final
+          path: clean-map
+
+      - name: Verify clean crawl map sha256
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        run: |
+          echo "${{ github.event.inputs.clean_map_sha256 }}  clean-map/clean_crawl_map.json" | sha256sum -c -
+
+      - name: Enable /dev/kvm
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        run: |
+          ls -l /dev/kvm || true
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Grade ${{ matrix.app }}
+        if: steps.task_filter.outputs.has_tasks == 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP: ${{ matrix.app }}
+          TASKS: ${{ github.event.inputs.tasks }}
+          BENCH: ${{ github.workspace }}/bench
+          APK: ${{ github.workspace }}/apk/${{ matrix.app }}-base.apk
+          OUT: ${{ github.workspace }}/runs
+          SERIAL: emulator-5554
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          RUNNER: ${{ github.event.inputs.runner == 'ref' && 'ref.py' || github.event.inputs.runner == 'noop' && 'noop.py' || github.event.inputs.runner == 'map' && 'map_runner.py' || github.event.inputs.runner == 'text' && 'agent_text.py' || github.event.inputs.runner == 't3a' && 'agent_t3a.py' || github.event.inputs.runner == 'androidlab' && 'agent_androidlab_react.py' || github.event.inputs.runner == 'droidrun' && 'agent_droidrun.py' || github.event.inputs.runner == 'uicompass' && 'agent_uicompass.py' || github.event.inputs.runner == 'hybrid' && 'hybrid' || 'agent_vision.py' }}
+          ME_TASK_SET: ${{ github.event.inputs.task_set }}
+          ME_DEBUG_UI: ${{ github.event.inputs.runner == 'ref' && '1' || '0' }}
+          ME_API_BASE: https://dashscope.aliyuncs.com/compatible-mode/v1
+          ME_MODEL: ${{ github.event.inputs.model != '' && github.event.inputs.model || 'qwen3.8-27b' }}
+          ME_THINKING: ${{ github.event.inputs.thinking }}
+          ME_CACHE: "1"
+          ME_MAP_GATE: ${{ github.event.inputs.map_gate || 'strict' }}
+          ME_MAP_FINALIZE: ${{ github.event.inputs.map_finalize || 'off' }}
+          ME_ACTION_GROUND: ${{ github.event.inputs.action_ground || 'off' }}
+          ME_MAP_EDGE_PREFIX: ${{ github.event.inputs.map_edge_prefix || 'off' }}
+          ME_MAP_HANDOFF: ${{ github.event.inputs.map_handoff || 'off' }}
+          ME_FALLBACK_RESET: ${{ github.event.inputs.sweep != 'control' && '1' || '0' }}
+          ME_NO_PROGRESS: ${{ github.event.inputs.map_finalize == 'on' && '1' || github.event.inputs.sweep != 'control' && '1' || '0' }}
+          ME_STEP_CAP: ${{ (github.event.inputs.runner == 't3a' || github.event.inputs.runner == 'androidlab') && '20' || (github.event.inputs.text_step_cap != 'auto' && github.event.inputs.text_step_cap || (github.event.inputs.task_set != 'tasks' && '20' || github.event.inputs.sweep != 'control' && '12' || '15')) }}
+          ME_T3A_MODE: ${{ github.event.inputs.t3a_mode || 'official' }}
+          ME_UICOMPASS_ROOT: ${{ github.workspace }}/uicompass-upstream
+          ME_UICOMPASS_MAP: ${{ github.workspace }}/uicompass-map/${{ matrix.app }}.uicompass_map.json
+          ME_UICOMPASS_MAP_RUN_ID: ${{ github.event.inputs.uicompass_map_run_id }}
+          ME_MAP: ${{ github.workspace }}/clean-map/clean_crawl_map.json
+          DROIDRUN_TELEMETRY_ENABLED: "false"
+          ME_DROIDRUN_SANDBOX_IMAGE: python:3.12.12-slim-bookworm
+          ME_TEXT_COMPACT: ${{ (github.event.inputs.text_compact == 'on' || github.event.inputs.sweep == 'compact') && '1' || '0' }}
+          ME_MAP_PROMPT_ONLY: ${{ github.event.inputs.map_prompt_only == 'on' && '1' || '0' }}
+          ME_CAPTURE: ${{ github.event.inputs.capture_frames == 'on' && '1' || '0' }}
+          ME_API_KEY: ${{ secrets.QWEN_API_KEY }}
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash "$BENCH/bench/track_a/track_a_emulator.sh"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: track_a-${{ matrix.app }}
+          path: |
+            runs/*.json
+            runs/*_requirements.txt
+            runs/*_feed_server.log
+            runs/captures/**
+          retention-days: 14
+          if-no-files-found: warn

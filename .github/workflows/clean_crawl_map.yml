@@ -1,0 +1,152 @@
+name: clean_crawl_map
+run-name: clean_crawl_map${{ github.event.inputs.smoke == 'true' && ' [SMOKE]' || '' }}${{ github.event.inputs.label != '' && format(' [{0}]', github.event.inputs.label) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget_seconds:
+        description: "per-app crawl wall-clock budget in seconds"
+        default: "1800"
+      max_pages:
+        description: "maximum pages per app (<=99 to keep P00-P99 aliases compact)"
+        default: "80"
+      max_per_page:
+        description: "max candidate locators tried per expanded page"
+        default: "30"
+      smoke:
+        description: "short smoke crawl across all 16 apps to validate script/app prep"
+        type: choice
+        options: ["false", "true"]
+        default: "false"
+      label:
+        description: "optional run label"
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        app: [aegis, antennapod, calendar, feeder, forecastie, gallery, markor,
+              newpipe, nextcloudnews, notes, owncloud, privacynotes, transistor,
+              tusky, uhabits, vinyl]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            clean_crawl
+          sparse-checkout-cone-mode: false
+
+      - name: Fetch only app-level prep and UI primitive modules
+        env:
+          GH_TOKEN: ${{ secrets.BENCH_PAT }}
+        run: |
+          set -euo pipefail
+          mkdir -p crawl_work/app_lib crawl_out
+          cp clean_crawl/crawl_ui_map.py crawl_work/crawl_ui_map.py
+          for f in apps.py uilib.py; do
+            for i in 1 2 3 4 5; do
+              curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
+                "https://raw.githubusercontent.com/AIGeeksGroup/MobileEngine/ca892362d9ecaa2f2d9cb6b227b6f3ab654473e0/bench/track_a/${f}" \
+                -o "crawl_work/app_lib/${f}" && break
+              echo "retry fetching $f ($i)"; sleep 5
+            done
+            test -s "crawl_work/app_lib/${f}"
+          done
+          python3 - <<'PY'
+          import ast, pathlib
+          for name in ("apps.py", "uilib.py"):
+              p = pathlib.Path("crawl_work/app_lib") / name
+              tree = ast.parse(p.read_text(encoding="utf-8"))
+              imports = set()
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.Import):
+                      imports.update(a.name.split(".")[0] for a in node.names)
+                  elif isinstance(node, ast.ImportFrom) and node.module:
+                      imports.add(node.module.split(".")[0])
+              extra = imports - {"os", "re", "shlex", "subprocess", "tempfile", "time", "uilib", "urllib", "xml"}
+              assert not extra, (name, extra)
+          PY
+          ls -la crawl_work crawl_work/app_lib
+
+      - name: Download base APK
+        env:
+          GH_TOKEN: ${{ secrets.BENCH_PAT }}
+          APP: ${{ matrix.app }}
+        run: |
+          mkdir -p apk
+          for i in 1 2 3 4 5; do
+            gh release download apks-v1 -p "${APP}-base.apk" \
+              -R AIGeeksGroup/MobileEngine --clobber -D apk && break
+            echo "download attempt $i failed, retrying"; sleep 5
+          done
+          test -f "apk/${APP}-base.apk"
+
+      - name: Enable /dev/kvm
+        run: |
+          ls -l /dev/kvm || true
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Crawl app UI map (task-blind)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP: ${{ matrix.app }}
+          APK: ${{ github.workspace }}/apk/${{ matrix.app }}-base.apk
+          CRAWL_WORK: ${{ github.workspace }}/crawl_work
+          CRAWL_OUT: ${{ github.workspace }}/crawl_out
+          BUDGET_SECONDS: ${{ github.event.inputs.smoke == 'true' && '90' || github.event.inputs.budget_seconds }}
+          MAX_PAGES: ${{ github.event.inputs.smoke == 'true' && '5' || github.event.inputs.max_pages }}
+          MAX_PER_PAGE: ${{ github.event.inputs.smoke == 'true' && '10' || github.event.inputs.max_per_page }}
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash "${{ github.workspace }}/clean_crawl/run_crawl_emulator.sh"
+
+      - name: Upload per-app crawl map
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-map-part-${{ matrix.app }}
+          path: |
+            crawl_out/${{ matrix.app }}.map.json
+            crawl_out/${{ matrix.app }}.crawl_manifest.json
+          retention-days: 30
+          if-no-files-found: error
+
+  merge:
+    needs: crawl
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            clean_crawl
+          sparse-checkout-cone-mode: false
+      - name: Download all app map fragments
+        uses: actions/download-artifact@v4
+        with:
+          pattern: clean-map-part-*
+          path: fragments
+      - name: Merge and validate clean map
+        run: |
+          python3 clean_crawl/merge_clean_maps.py \
+            --root fragments --out merged \
+            ${{ github.event.inputs.smoke == 'false' && '--require-all' || '' }}
+      - name: Upload final clean crawl map
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-crawl-map-final
+          path: merged
+          retention-days: 60
