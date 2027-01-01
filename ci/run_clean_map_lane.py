@@ -46,12 +46,13 @@ def gh_api(args, retries=5, method=None, input_json=None):
         data = json.dumps(input_json).encode("utf-8")
     last_err = ""
     for attempt in range(1, retries + 1):
-        p = subprocess.run(cmd, input=data, capture_output=True)
+        p = subprocess.run(cmd, input=data, capture_output=True, timeout=60)
         if p.returncode == 0:
             return p.stdout.decode("utf-8")
         last_err = p.stderr.decode("utf-8", "replace")[:400]
         print(f"gh api retry {attempt}/{retries}: {last_err}", flush=True)
-        time.sleep(attempt * 10)
+        if attempt < retries:
+            time.sleep(attempt * 10)
     raise RuntimeError(f"gh api failed: {args} :: {last_err}")
 
 
@@ -61,7 +62,14 @@ class LaneRunner:
         self.repo = os.environ["GITHUB_REPOSITORY"]
         self.workflow_ref = os.environ["WORKFLOW_REF"]
         self.workflow_sha = os.environ["WORKFLOW_SHA"]
+        self.arms = [a.strip() for a in args.arms.split(",") if a.strip()]
+        if not self.arms or any(a not in ARM_PARAMS for a in self.arms):
+            raise SystemExit(f"invalid --arms: {args.arms!r}")
         self.bench_root = Path("bench")
+        checked_head = subprocess.run(["git", "-C", "bench", "rev-parse", "HEAD"],
+                                      capture_output=True, text=True).stdout.strip()
+        if checked_head != args.bench_ref or len(args.bench_ref) != 40:
+            raise SystemExit(f"bench checkout HEAD {checked_head} != expected full SHA {args.bench_ref}")
         self.selection = json.loads(
             (self.bench_root / "bench/track_a/tasks_nav120_en_v1/selection.json").read_text("utf-8"))["task_ids"]
         assert len(self.selection) == 120 and len(set(self.selection)) == 120
@@ -71,7 +79,14 @@ class LaneRunner:
         self.work = Path("lane_work")
         self.work.mkdir(exist_ok=True)
         self.out_root = Path("lane_out")
-        self.out_root.mkdir(exist_ok=True)
+        (self.out_root / "manifests").mkdir(parents=True, exist_ok=True)
+        (self.out_root / "checkpoints").mkdir(parents=True, exist_ok=True)
+
+    def assert_branch_unmoved(self):
+        r = json.loads(gh_api([f"repos/{self.repo}/git/ref/heads/{self.workflow_ref}"], retries=3))
+        remote_sha = (r.get("object") or {}).get("sha", "")
+        if remote_sha != self.workflow_sha:
+            raise RuntimeError(f"branch {self.workflow_ref} moved: expected {self.workflow_sha}, remote {remote_sha}")
 
     def inner_runs(self):
         out = gh_api([
@@ -91,9 +106,14 @@ class LaneRunner:
             if r.get("display_title") == title and r.get("head_sha") == self.workflow_sha
         ]
         uniq = {m["id"]: m for m in matches}
-        vals = list(uniq.values())
+        vals = sorted(uniq.values(), key=lambda m: m["id"])
         if len(vals) > 1:
-            raise RuntimeError(f"duplicate labelled inner runs for {title}: {vals}")
+            print(f"WARNING: {len(vals)} inner runs share title {title}; keeping earliest {vals[0]['id']} and cancelling extras", flush=True)
+            for extra in vals[1:]:
+                try:
+                    gh_api([f"repos/{self.repo}/actions/runs/{extra['id']}/cancel"], method="POST", retries=1)
+                except Exception as e:
+                    print(f"could not cancel duplicate {extra['id']}: {e}", flush=True)
         return vals[0] if vals else None
 
     def dispatch_inner(self, label, method, model, task_ids):
@@ -103,6 +123,7 @@ class LaneRunner:
         if existing:
             print(f"reusing labelled inner run {existing['id']} for {title}", flush=True)
             return existing["id"]
+        self.assert_branch_unmoved()
         payload = {
             "ref": self.workflow_ref,
             "inputs": {
@@ -130,13 +151,18 @@ class LaneRunner:
             },
         }
         print(f"dispatching {title} ({len(task_ids)} tasks)", flush=True)
+        # At most one POST: never auto-retry a dispatch POST (avoid duplicate runs).
         try:
-            gh_api(f"repos/{self.repo}/actions/workflows/track_a_clean_map.yml/dispatches",
-                   method="POST", input_json=payload, retries=3)
+            gh_api([f"repos/{self.repo}/actions/workflows/track_a_clean_map.yml/dispatches"],
+                   method="POST", input_json=payload, retries=1)
         except Exception as e:
-            print(f"dispatch POST error, reconciling without duplicate POST: {e}", flush=True)
+            print(f"dispatch POST returned error, reconciling via run list without re-POST: {e}", flush=True)
         for _ in range(40):
-            found = self.find_run(title)
+            try:
+                found = self.find_run(title)
+            except Exception as e:
+                print(f"find_run transient error during reconcile: {e}", flush=True)
+                found = None
             if found:
                 return found["id"]
             time.sleep(15)
@@ -144,8 +170,17 @@ class LaneRunner:
 
     def wait_run(self, run_id):
         t0 = time.time()
+        poll_failures = 0
         while True:
-            d = json.loads(gh_api([f"repos/{self.repo}/actions/runs/{run_id}"]))
+            try:
+                d = json.loads(gh_api([f"repos/{self.repo}/actions/runs/{run_id}"], retries=3))
+                poll_failures = 0
+            except Exception as e:
+                poll_failures += 1
+                if poll_failures >= 10:
+                    raise RuntimeError(f"lost contact while waiting for inner run {run_id}: {e}") from e
+                time.sleep(30)
+                continue
             status, conclusion = d.get("status"), d.get("conclusion")
             if status == "completed":
                 print(f"inner run {run_id} completed conclusion={conclusion} after {int(time.time()-t0)}s", flush=True)
@@ -154,17 +189,19 @@ class LaneRunner:
                 raise RuntimeError(f"inner run {run_id} exceeded 4.5h wall time (status={status})")
             time.sleep(60)
 
-    def collect_run(self, run_id, method, model, passed_ids, round_index, label):
+    def collect_run(self, run_id, method, model, passed_ids, round_index):
         dest = self.work / f"run_{run_id}_r{round_index}"
-        if dest.exists():
-            shutil.rmtree(dest)
-        dest.mkdir(parents=True)
-        # pattern limits download to track_a-* artifacts; tolerate partial failures via manual per-artifact fallback
-        p = subprocess.run(["gh", "run", "download", str(run_id), "--repo", self.repo,
-                            "--pattern", "track_a-*", "--dir", str(dest)], capture_output=True)
-        if p.returncode != 0:
-            print(f"gh run download warning for {run_id}: {p.stderr.decode('utf-8','replace')[:300]}", flush=True)
-        # map app -> (meta_errors or None, records dict)
+        for attempt in range(3):
+            if dest.exists():
+                shutil.rmtree(dest)
+            dest.mkdir(parents=True)
+            p = subprocess.run(["gh", "run", "download", str(run_id), "--repo", self.repo,
+                                "--pattern", "track_a-*", "--dir", str(dest)],
+                               capture_output=True, timeout=600)
+            if p.returncode == 0:
+                break
+            print(f"gh run download attempt {attempt+1} failed for {run_id}: {p.stderr.decode('utf-8','replace')[:200]}", flush=True)
+            time.sleep(10)
         per_app = {}
         for app_dir in sorted(dest.glob("track_a-*")):
             if not app_dir.is_dir():
@@ -172,7 +209,11 @@ class LaneRunner:
             meta_path = app_dir / "run_meta.json"
             if not meta_path.is_file():
                 continue
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except Exception as e:
+                per_app[f"unreadable_{app_dir.name}"] = ([f"corrupt run_meta.json: {e}"], {})
+                continue
             app = meta.get("app")
             expected_order = [t for t in self.all_tasks
                               if t.split("-", 1)[0] == app and t in set(passed_ids)]
@@ -183,11 +224,14 @@ class LaneRunner:
             )
             recs = {}
             for f in app_dir.glob("*.json"):
-                if f.name in ("run_meta.json",) or f.name.endswith(".summary.json"):
+                if f.name == "run_meta.json" or f.name.endswith(".summary.json"):
                     continue
-                rec = json.loads(f.read_text(encoding="utf-8"))
+                try:
+                    rec = json.loads(f.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
                 tid = rec.get("task")
-                if tid in expected_order:
+                if isinstance(tid, str) and tid in expected_order:
                     recs[tid] = rec
             per_app[app] = (m_errs, recs)
 
@@ -216,8 +260,8 @@ class LaneRunner:
 
     def run_arm(self, method, model):
         t0 = time.time()
-        accepted = {}       # tid -> raw record (filled once, never overwritten)
-        provenance = {}     # tid -> source metadata
+        accepted = {}
+        provenance = {}
         repair_log = []
         rounds = 1 + self.args.max_repair_rounds
 
@@ -230,11 +274,10 @@ class LaneRunner:
                 if not todo:
                     break
                 label = f"{self.args.batch_id}-rep{rnd}-{method}-{model}"
-                print(f"[{method}/{model}] repair round {rnd}: {len(todo)} tasks: {todo}", flush=True)
+                print(f"[{method}/{model}] repair round {rnd}: {len(todo)} tasks: {todo[:20]}", flush=True)
             run_id = self.dispatch_inner(label, method, model, todo)
             conclusion, url = self.wait_run(run_id)
-            valid_found, invalid_reasons = self.collect_run(run_id, method, model, todo, rnd, label)
-            # Count how many newly accepted records this run contributes
+            valid_found, invalid_reasons = self.collect_run(run_id, method, model, todo, rnd)
             newly = {t: r for t, r in valid_found.items() if t not in accepted}
             for tid, rec in newly.items():
                 accepted[tid] = rec
@@ -244,30 +287,36 @@ class LaneRunner:
                     "record_sha256": hashlib.sha256(
                         json.dumps(rec, sort_keys=True).encode("utf-8")).hexdigest(),
                 }
+            for t, r in list(invalid_reasons.items())[:5]:
+                print(f"  invalid example {t}: {r}", flush=True)
+            remaining_n = 120 - len(accepted)
             repair_log.append({
                 "round": rnd, "run_id": run_id, "run_url": url, "label": label,
                 "conclusion": conclusion, "requested_tasks": len(todo),
                 "valid_records_found": len(valid_found), "newly_accepted": len(newly),
-                "remaining_invalid": len([t for t in todo if t not in accepted]),
+                "remaining_invalid": remaining_n,
+                "invalid_examples": dict(list(invalid_reasons.items())[:30]),
             })
             print(f"[{method}/{model}] round {rnd}: newly_accepted={len(newly)} "
-                  f"total_valid={len(accepted)}/120 remaining={120-len(accepted)}", flush=True)
-            # Persist checkpoint manifest per round so diagnostics survive failures
+                  f"total_valid={len(accepted)}/120 remaining={remaining_n}", flush=True)
             self.write_checkpoint(method, model, provenance, repair_log, accepted)
             if len(accepted) == 120:
                 break
+            if len(newly) == 0:
+                print(f"ABORT arm {method}/{model}: 0 newly valid records in round {rnd}; refusing blind retries", flush=True)
+                break
 
         remaining = sorted(t for t in self.selection if t not in accepted)
-        arm_dir = self.out_root / model / method
-        arm_dir.mkdir(parents=True, exist_ok=True)
         if remaining:
-            # Write diagnostics; do NOT package an incomplete 120-task arm as valid
-            (arm_dir / "INCOMPLETE.json").write_text(json.dumps({
+            inc_dir = self.out_root / "manifests"
+            (inc_dir / f"{model}__{method}__INCOMPLETE.json").write_text(json.dumps({
                 "model": model, "method": method, "valid": len(accepted),
                 "missing_tasks": remaining, "repair_log": repair_log,
             }, indent=2), encoding="utf-8")
-            raise RuntimeError(f"{method}/{model} incomplete after repairs: {len(remaining)} tasks missing: {remaining}")
+            raise RuntimeError(f"{method}/{model} incomplete after rounds: {len(remaining)} tasks missing: {remaining[:15]}")
 
+        arm_dir = self.out_root / model / method
+        arm_dir.mkdir(parents=True, exist_ok=True)
         recs = {}
         for tid in self.selection:
             pkg = package_record(accepted[tid], model, method)
@@ -292,27 +341,24 @@ class LaneRunner:
             "repair_log": repair_log,
             "provenance": provenance,
         }
-        (arm_dir / "manifest.json").write_text(
+        (self.out_root / "manifests" / f"{model}__{method}.json").write_text(
             json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(f"ARM_DONE {method}/{model}: pass={summary['pass']}/120 uncached={summary['uncached']} "
               f"calls={summary['calls']} elapsed={summary['elapsed_seconds']}s", flush=True)
 
     def write_checkpoint(self, method, model, provenance, repair_log, accepted):
-        d = Path("lane_out") / model / method
+        d = self.out_root / "checkpoints"
         d.mkdir(parents=True, exist_ok=True)
-        (d / "checkpoint.json").write_text(json.dumps({
+        (d / f"{model}__{method}.json").write_text(json.dumps({
             "model": model, "method": method, "accepted_count": len(accepted),
             "accepted_tasks": sorted(accepted.keys()), "provenance": provenance,
             "repair_log": repair_log,
         }, indent=2), encoding="utf-8")
 
     def run(self):
-        summary_path = self.out_root / f"lane_summary_{self.args.model}.json"
+        summary_path = self.out_root / "manifests" / f"lane_summary_{self.args.model}.json"
         arms_status = {}
-        for arm in self.args.arms.split(","):
-            arm = arm.strip()
-            if not arm:
-                continue
+        for arm in self.arms:
             try:
                 self.run_arm(arm, self.args.model)
                 arms_status[arm] = "ok"
