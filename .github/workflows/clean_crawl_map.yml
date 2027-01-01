@@ -21,6 +21,9 @@ on:
       label:
         description: "optional run label"
         default: ""
+      apps:
+        description: "optional comma-separated subset of apps (default: all 16)"
+        default: ""
 
 permissions:
   contents: read
@@ -28,6 +31,7 @@ permissions:
 
 jobs:
   crawl:
+    if: ${{ github.event.inputs.apps == '' || contains(format(',{0},', github.event.inputs.apps), format(',{0},', matrix.app)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
@@ -143,7 +147,7 @@ jobs:
         run: |
           python3 clean_crawl/merge_clean_maps.py \
             --root fragments --out merged \
-            ${{ github.event.inputs.smoke == 'false' && '--require-all' || '' }}
+            ${{ github.event.inputs.smoke == 'false' && github.event.inputs.apps == '' && '--require-all' || '' }}
       - name: Upload final clean crawl map
         uses: actions/upload-artifact@v4
         with:
