@@ -375,6 +375,9 @@ class Crawler:
             if is_stable_text(cd):
                 if count_op_matches(root, "tap_cd", cd, self.U) == 1:
                     locs.append((1, "tap_cd", cd))
+            is_container_cls = any(k in cls for k in ("Layout", "ScrollView", "ViewPager", "ViewGroup", "DrawerLayout", "RecyclerView", "Toolbar"))
+            if not t and not cd and is_container_cls:
+                continue
             if ":id/" in rid and not rid.startswith("android:id/"):
                 suffix = rid.split(":id/", 1)[1]
                 if suffix and re.search(r"[A-Za-z]", suffix) and len(suffix) >= 4 and suffix.lower() not in GENERIC_TAP_IDS:
