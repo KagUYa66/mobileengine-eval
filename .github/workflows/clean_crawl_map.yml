@@ -71,7 +71,7 @@ jobs:
                       imports.update(a.name.split(".")[0] for a in node.names)
                   elif isinstance(node, ast.ImportFrom) and node.module:
                       imports.add(node.module.split(".")[0])
-              extra = imports - {"os", "re", "shlex", "subprocess", "tempfile", "time", "uilib", "urllib", "xml"}
+              extra = imports - {"os", "re", "shlex", "subprocess", "tempfile", "time", "json", "uilib", "urllib", "xml"}
               assert not extra, (name, extra)
           PY
           ls -la crawl_work crawl_work/app_lib
