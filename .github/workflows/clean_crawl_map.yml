@@ -30,17 +30,39 @@ permissions:
   actions: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      apps_json: ${{ steps.p.outputs.apps_json }}
+      apps_count: ${{ steps.p.outputs.apps_count }}
+    steps:
+      - id: p
+        env:
+          INPUT_APPS: ${{ github.event.inputs.apps }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          all_apps = ["aegis","antennapod","calendar","feeder","forecastie","gallery","markor",
+                      "newpipe","nextcloudnews","notes","owncloud","privacynotes","transistor",
+                      "tusky","uhabits","vinyl"]
+          raw = os.environ.get("INPUT_APPS", "").strip()
+          wanted = [x.strip() for x in raw.split(",") if x.strip()] if raw else all_apps
+          bad = [w for w in wanted if w not in all_apps]
+          assert not bad, bad
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("apps_json=" + json.dumps(wanted) + "\n")
+              f.write("apps_count=" + str(len(wanted)) + "\n")
+          PY
+
   crawl:
-    if: ${{ github.event.inputs.apps == '' || contains(format(',{0},', github.event.inputs.apps), format(',{0},', matrix.app)) }}
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: 16
       matrix:
-        app: [aegis, antennapod, calendar, feeder, forecastie, gallery, markor,
-              newpipe, nextcloudnews, notes, owncloud, privacynotes, transistor,
-              tusky, uhabits, vinyl]
+        app: ${{ fromJSON(needs.plan.outputs.apps_json) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,7 +150,7 @@ jobs:
           if-no-files-found: error
 
   merge:
-    needs: crawl
+    needs: [plan, crawl]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -147,7 +169,7 @@ jobs:
         run: |
           python3 clean_crawl/merge_clean_maps.py \
             --root fragments --out merged \
-            ${{ github.event.inputs.smoke == 'false' && github.event.inputs.apps == '' && '--require-all' || '' }}
+            --expect-count ${{ needs.plan.outputs.apps_count }}
       - name: Upload final clean crawl map
         uses: actions/upload-artifact@v4
         with:
