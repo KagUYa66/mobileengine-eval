@@ -55,7 +55,7 @@ on:
       map_gate:
         description: "off = no metadata/cross-activity gate; strict = map signatures; cross_activity = metadata gate"
         type: choice
-        options: [strict, cross_activity, off]
+        options: [strict, cross_activity, "off"]
         default: strict
       map_finalize:
         description: "on = ordinary map successes continue to text completion; cross-activity gate successes may finish"
