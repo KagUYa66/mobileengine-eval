@@ -84,6 +84,9 @@ def count_op_matches(root, op, value, U):
 
 class Crawler:
     def __init__(self, app, serial, lib_dir, budget_seconds, max_pages, max_per_page):
+        os.environ["ME_DUMP_BUDGET"] = "20"
+        os.environ["ME_DUMP_TIMEOUT"] = "8"
+        os.environ["ME_DUMP_RETRIES"] = "2"
         sys.path.insert(0, str(lib_dir))
         import apps as A
         import uilib as U
@@ -133,8 +136,23 @@ class Crawler:
     def activity_short(self, full_cls):
         return (full_cls or self.pkg).split(".")[-1]
 
+    def safe_dump(self, tries=3):
+        last = None
+        for k in range(tries):
+            try:
+                return self.U.dump(self.serial)
+            except Exception as e:
+                last = e
+                print(f"[crawl] safe_dump retry {k+1}: {type(e).__name__} {str(e)[:120]}", flush=True)
+                try:
+                    self.U.adb(self.serial, "shell", "pkill", "-f", "uiautomator", timeout=10)
+                except Exception:
+                    pass
+                time.sleep(1.2)
+        raise RuntimeError(f"safe_dump failed after {tries} tries: {last}")
+
     def snapshot(self):
-        root = self.U.dump(self.serial)
+        root = self.safe_dump()
         _, full_cls = self.foreground_full_cls()
         return root, full_cls
 
@@ -247,26 +265,28 @@ class Crawler:
             return self.U.find_id_suffix(root, value)
         return None
 
-    def tap_locator(self, op, value, retries=3):
-        for _ in range(retries):
-            try:
-                root = self.U.dump(self.serial)
-            except Exception:
-                time.sleep(0.8)
-                continue
-            n = self.find_node_by_op(root, op, value)
+    def tap_locator(self, op, value, retries=2, root=None):
+        for attempt in range(retries):
+            r = root if (root is not None and attempt == 0) else None
+            if r is None:
+                try:
+                    r = self.safe_dump(tries=2)
+                except Exception:
+                    time.sleep(0.6)
+                    continue
+            n = self.find_node_by_op(r, op, value)
             if n is not None:
                 self.U.tap(self.serial, n)
                 self.stats["taps_executed"] += 1
-                time.sleep(0.4)
+                time.sleep(0.3)
                 return True
-            time.sleep(0.8)
+            time.sleep(0.5)
         return False
 
     def dismiss_system_dialogs(self):
         for _ in range(4):
             try:
-                root = self.U.dump(self.serial)
+                root = self.safe_dump(tries=1)
             except Exception:
                 return
             rpkg = root.get("package") or ""
@@ -299,10 +319,11 @@ class Crawler:
         if pid == entry_pid:
             self.go_root()
             root, cls = self.snapshot()
+            self.last_state = (root, cls)
             cur = self.match_page(root, cls)
             return cur == pid
         for _attempt in range(2):
-            self.go_root(self.entry_comp)
+            self.go_root()
             ok = True
             for op, value in self.meta[pid]["path"]:
                 if not self.time_left(5) or not self.tap_locator(op, value):
@@ -312,6 +333,7 @@ class Crawler:
                 continue
             time.sleep(1.0)
             root, cls = self.snapshot()
+            self.last_state = (root, cls)
             if self.match_page(root, cls) == pid:
                 return True
         self.stats["replay_failures"] += 1
@@ -322,6 +344,7 @@ class Crawler:
             self.U.back(self.serial)
             time.sleep(0.4)
             root, cls = self.snapshot()
+            self.last_state = (root, cls)
             if self.match_page(root, cls) == pid:
                 return True
         return False
@@ -389,40 +412,68 @@ class Crawler:
         entry_feat = self.extract_features(root, cls)
         entry_pid = self.activity_short(cls)
         self.add_page(entry_pid, entry_feat, [])
+        print(f"[crawl] {self.app} entry_pid={entry_pid} label={entry_feat['label']!r}", flush=True)
 
         queue = deque([entry_pid])
         expanded = set()
-        while queue and self.time_left(20) and len(self.pages) < self.max_pages:
+        cur_root, cur_cls = root, cls
+        while queue and self.time_left(25) and len(self.pages) < self.max_pages:
             pid = queue.popleft()
-            if pid in expanded or not self.time_left(20):
+            if pid in expanded or not self.time_left(25):
                 continue
             if pid != entry_pid:
+                t_r = time.time()
                 if not self.restore_pid(pid, entry_pid):
+                    print(f"[crawl] +{self.elapsed():.0f}s skip pid={pid}: restore failed", flush=True)
                     continue
+                cur_root, cur_cls = self.last_state
+                print(f"[crawl] +{self.elapsed():.0f}s restore pid={pid} took {time.time()-t_r:.1f}s", flush=True)
+            else:
+                cur_root, cur_cls = root, cls
             expanded.add(pid)
             self.stats["expanded_pages"] += 1
-            cands = self.candidates(self.U.dump(serial))
+            cands = self.candidates(cur_root)
+            print(f"[crawl] +{self.elapsed():.0f}s expand pid={pid} ({len(cands)} cands)", flush=True)
             for op, value in cands:
-                if not self.time_left(15) or len(self.pages) >= self.max_pages:
+                if not self.time_left(20) or len(self.pages) >= self.max_pages:
                     break
-                if not self.tap_locator(op, value):
-                    # tap failed to find locator; ensure we return to pid before next try
-                    if not self.back_to_pid(pid) and not self.restore_pid(pid, entry_pid):
-                        break
+                step_t = time.time()
+                if not self.tap_locator(op, value, retries=1, root=cur_root):
+                    # locator not found on current screen: verify we are still on pid
+                    try:
+                        chk_root, chk_cls = self.snapshot()
+                    except Exception:
+                        chk_root, chk_cls = None, None
+                    if chk_root is None or self.match_page(chk_root, chk_cls) != pid:
+                        if not self.restore_pid(pid, entry_pid):
+                            break
+                        cur_root, cur_cls = self.last_state
+                    else:
+                        cur_root, cur_cls = chk_root, chk_cls
                     continue
-                root, full_cls = self.snapshot()
+
+                try:
+                    root, full_cls = self.snapshot()
+                except Exception as e:
+                    print(f"[crawl] +{self.elapsed():.0f}s post-tap dump failed: {str(e)[:80]}", flush=True)
+                    if not self.restore_pid(pid, entry_pid):
+                        break
+                    cur_root, cur_cls = self.last_state
+                    continue
+
                 rpkg = root.get("package") or ""
                 if rpkg and not rpkg.startswith(self.pkg) and "permissioncontroller" not in rpkg:
                     self.stats["external_app_backs"] += 1
                     self.U.back(serial)
-                    time.sleep(1.0)
+                    time.sleep(0.6)
                     root, full_cls = self.snapshot()
-                else:
+                    rpkg = root.get("package") or ""
+                if "permissioncontroller" in rpkg or "packageinstaller" in rpkg:
                     self.dismiss_system_dialogs()
-                    if (root.get("package") or "") != rpkg:
-                        root, full_cls = self.snapshot()
+                    root, full_cls = self.snapshot()
 
                 dst_pid = self.match_page(root, full_cls)
+                is_new = False
                 if dst_pid is None:
                     if len(self.pages) < self.max_pages:
                         feat = self.extract_features(root, full_cls)
@@ -430,13 +481,25 @@ class Crawler:
                         new_path = self.meta[pid]["path"] + [(op, value)]
                         self.add_page(dst_pid, feat, new_path)
                         queue.append(dst_pid)
+                        is_new = True
                 if dst_pid and dst_pid != pid:
                     self.add_edge(pid, dst_pid, op, value)
 
-                # navigate back to pid for the next candidate
-                if not self.back_to_pid(pid):
-                    if not self.restore_pid(pid, entry_pid):
+                back_ok = True
+                if dst_pid == pid and self.signature_key(self.extract_features(root, full_cls)) in self.pid_by_key and self.pid_by_key[self.signature_key(self.extract_features(root, full_cls))] == pid:
+                    # stayed on the exact same page state; reuse current dump for next tap
+                    cur_root, cur_cls = root, full_cls
+                else:
+                    back_ok = self.back_to_pid(pid)
+                    if not back_ok:
+                        back_ok = self.restore_pid(pid, entry_pid)
+                    if back_ok:
+                        cur_root, cur_cls = self.last_state
+                    else:
+                        print(f"[crawl] +{self.elapsed():.0f}s lost pid={pid} after {op}:{value!r}; stop expanding pid", flush=True)
                         break
+                self.stats["candidates_tried"] = self.stats.get("candidates_tried", 0) + 1
+                print(f"[crawl] +{self.elapsed():.0f}s pid={pid} {op}:{value[:30]!r} -> {dst_pid}{' (new)' if is_new else ''} back={back_ok} dt={time.time()-step_t:.1f}s", flush=True)
 
         # Prune unreachable nodes and nodes never expanded that have broken incoming structure:
         # keep all nodes reachable from entry over recorded verified edges.
