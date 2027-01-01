@@ -437,6 +437,14 @@ class Crawler:
             act_ok = U.activity_matches(serial, self.entry_comp)
             if act_ok:
                 full_texts = " ".join(U.texts(root))
+                n_labels = len({(n.get("text") or "").strip() for n in U.nodes(root) if (n.get("text") or "").strip()})
+                if n_labels <= 3 and U.find_label(root, "OK") is not None:
+                    U.back(serial)
+                    time.sleep(1.0)
+                    if not U.activity_matches(serial, self.entry_comp):
+                        U.adb(serial, "shell", "am", "start", "-n", comp, timeout=30)
+                        time.sleep(1.5)
+                    continue
                 if "Got it" in full_texts and ("full screen" in full_texts.lower() or "swipe down" in full_texts.lower()):
                     n = U.find_label(root, "Got it")
                     if n is not None:
@@ -477,6 +485,7 @@ class Crawler:
         queued = {entry_pid}
         passes = {entry_pid: 0}
         tried_map = {entry_pid: set()}
+        cur_root, cur_cls = root, cls
 
         def requeue(p):
             if p not in queued and passes.get(p, 0) < 3:
