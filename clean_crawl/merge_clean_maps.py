@@ -19,6 +19,7 @@ def main():
     ap.add_argument("--root", required=True, help="directory containing per-app part dirs or json files")
     ap.add_argument("--out", required=True)
     ap.add_argument("--require-all", action="store_true")
+    ap.add_argument("--expect-count", type=int, default=0)
     ap.add_argument("--allow-smoke", action="store_true")
     args = ap.parse_args()
 
@@ -38,6 +39,8 @@ def main():
     missing = [a for a in APPS if a not in fragments]
     if args.require_all and missing:
         raise SystemExit(f"missing crawl fragments for apps: {missing}")
+    if args.expect_count and len(fragments) != args.expect_count:
+        raise SystemExit(f"fragment count {len(fragments)} != expected {args.expect_count}")
 
     combined = {}
     per_app_stats = {}
