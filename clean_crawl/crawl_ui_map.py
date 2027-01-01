@@ -163,7 +163,7 @@ class Crawler:
             if not is_visible(n):
                 continue
             b = parse_bounds(n.get("bounds"))
-            if b and b[1] < 50:  # skip system status bar
+            if b and b[1] < 50:
                 continue
             t = (n.get("text") or "").strip()
             cd = (n.get("content-desc") or "").strip()
@@ -179,21 +179,23 @@ class Crawler:
                 if suffix and suffix not in seen_id and not rid.startswith("android:id/"):
                     seen_id.add(suffix)
                     ids.append(suffix)
+        # Signature uses ONLY digit-free stable labels (immune to counters, dates, timestamps, versions).
+        sig_text_list = [t for t in texts if not re.search(r"\d", t)]
+        sig_cd_list = [c for c in cds if not re.search(r"\d", c)]
+        ordered_texts = sig_text_list + [t for t in texts if re.search(r"\d", t)]
         short_act = self.activity_short(full_cls)
-        label_parts = [short_act] + texts[:4]
-        if len(texts) < 3 and cds:
+        label_parts = [short_act] + ordered_texts[:4]
+        if len(ordered_texts) < 3 and cds:
             label_parts += cds[:3]
         label = " | ".join(label_parts)[:150]
-        sig_texts = set(texts[:30])
-        sig_cds = set(cds[:20])
         return {
             "activity": full_cls,
             "label": label,
-            "texts": texts[:8],
+            "texts": ordered_texts[:8],
             "cds": cds[:6],
             "ids": ids[:8],
-            "sig_texts": sig_texts,
-            "sig_cds": sig_cds,
+            "sig_texts": set(sig_text_list[:25]),
+            "sig_cds": set(sig_cd_list[:20]),
         }
 
     def signature_key(self, feat):
@@ -489,12 +491,13 @@ class Crawler:
             if passes.get(pid, 0) >= 3 or not self.time_left(25):
                 continue
             t_r = time.time()
-            if not self.restore_pid(pid, entry_pid):
-                passes[pid] = passes.get(pid, 0) + 1
-                print(f"[crawl] +{self.elapsed():.0f}s pass fail for pid={pid} (pass {passes[pid]})", flush=True)
-                requeue(pid)
-                continue
-            cur_root, cur_cls = self.last_state
+            if self.match_page(cur_root, cur_cls) != pid:
+                if not self.restore_pid(pid, entry_pid):
+                    passes[pid] = passes.get(pid, 0) + 1
+                    print(f"[crawl] +{self.elapsed():.0f}s pass fail for pid={pid} (pass {passes[pid]})", flush=True)
+                    requeue(pid)
+                    continue
+                cur_root, cur_cls = self.last_state
             passes[pid] = passes.get(pid, 0) + 1
             self.stats["expanded_pages"] = self.stats.get("expanded_pages", 0) + 1
             cands_all = self.candidates(cur_root)
