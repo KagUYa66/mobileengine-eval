@@ -27,6 +27,11 @@ BLACKLIST_SUBSTR = (
     "clear data", "clear cache", "sign out", "log out", "remove account",
     "reset app", "reset settings", "reset to", "wipe", "destroy",
 )
+GENERIC_TAP_IDS = {
+    "toolbar", "action_bar", "actionbar", "content", "container", "root",
+    "main_content", "drawer_layout", "viewpager", "pager", "recycler_view",
+    "list", "content_frame", "fragment_container", "decor_content_parent",
+}
 CHROME_CDS = {
     "navigate up", "more options", "open navigation drawer", "open drawer",
     "close navigation drawer", "back", "close", "collapse",
@@ -279,15 +284,15 @@ class Crawler:
 
     def go_root(self):
         self.U.adb(self.serial, "shell", "am", "force-stop", self.pkg, timeout=30)
-        time.sleep(0.8)
+        time.sleep(0.6)
         self.U.launch_app(self.serial, self.pkg, self.entry_comp, reset=False,
                           resolve=not self.cfg.get("no_resolve", False))
-        time.sleep(2.2)
+        time.sleep(1.8)
         self.dismiss_system_dialogs()
-        if not self.cfg.get("prep_lands"):
+        if not self.cfg.get("prep_lands") and not self.U.activity_matches(self.serial, self.entry_comp):
             self.U.launch_app(self.serial, self.pkg, self.entry_comp, reset=False,
                               resolve=not self.cfg.get("no_resolve", False))
-            time.sleep(1.5)
+            time.sleep(1.2)
         self.stats["backtracks_root"] += 1
 
     def restore_pid(self, pid, entry_pid):
@@ -313,11 +318,12 @@ class Crawler:
         return False
 
     def back_to_pid(self, pid):
-        self.U.back(self.serial)
-        time.sleep(0.5)
-        root, cls = self.snapshot()
-        if self.match_page(root, cls) == pid:
-            return True
+        for _ in range(2):
+            self.U.back(self.serial)
+            time.sleep(0.4)
+            root, cls = self.snapshot()
+            if self.match_page(root, cls) == pid:
+                return True
         return False
 
     def candidates(self, root):
@@ -338,23 +344,24 @@ class Crawler:
             t = (n.get("text") or "").strip()
             cd = (n.get("content-desc") or "").strip()
             rid = n.get("resource-id") or ""
+            # Prefer human-readable tap_text / tap_cd locators over resource-id taps.
             locs = []
-            if is_stable_text(t) and t.lower() not in CHROME_CDS:
+            if is_stable_text(t):
                 if count_op_matches(root, "tap_text", t, self.U) == 1:
-                    locs.append(("tap_text", t))
-            if is_stable_text(cd) and cd.lower() not in CHROME_CDS:
+                    locs.append((0, "tap_text", t))
+            if is_stable_text(cd):
                 if count_op_matches(root, "tap_cd", cd, self.U) == 1:
-                    locs.append(("tap_cd", cd))
+                    locs.append((1, "tap_cd", cd))
             if ":id/" in rid and not rid.startswith("android:id/"):
                 suffix = rid.split(":id/", 1)[1]
-                if suffix and re.search(r"[A-Za-z]", suffix) and len(suffix) >= 4:
+                if suffix and re.search(r"[A-Za-z]", suffix) and len(suffix) >= 4 and suffix.lower() not in GENERIC_TAP_IDS:
                     if count_op_matches(root, "tap_id", suffix, self.U) == 1:
-                        locs.append(("tap_id", suffix))
+                        locs.append((2, "tap_id", suffix))
             if not locs:
-                # count skipped nonunique/blacklisted diagnostics lightly
                 continue
-            # prefer tap_text, then tap_cd, then tap_id for readability of map
-            op, value = locs[0]
+            # pick best locator for this element, then deduplicate by (op, value)
+            locs.sort()
+            pref, op, value = locs[0]
             low = (t + " " + cd + " " + value).lower()
             if any(bad in low for bad in BLACKLIST_SUBSTR):
                 self.stats["skipped_blacklist"] += 1
@@ -362,13 +369,9 @@ class Crawler:
             if (op, value) in seen:
                 continue
             seen.add((op, value))
-            out.append((0 if clickable else 1, idx, op, value))
+            out.append((pref, 0 if clickable else 1, idx, op, value))
         out.sort()
-        # drop non-clickable containers when we already have plenty of clickable ones
-        preferred = [(op, v) for c, _, op, v in out if c == 0]
-        fallback = [(op, v) for c, _, op, v in out if c == 1]
-        chosen = (preferred + fallback)[:self.max_per_page]
-        return chosen
+        return [(op, v) for _, _, _, op, v in out[:self.max_per_page]]
 
     def run(self):
         serial, U, A, pkg = self.serial, self.U, self.A, self.pkg
