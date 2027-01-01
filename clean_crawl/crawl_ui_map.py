@@ -388,6 +388,7 @@ class Crawler:
             # pick best locator for this element, then deduplicate by (op, value)
             locs.sort()
             pref, op, value = locs[0]
+            non_short = 1 if (pref == 0 and (len(value) > 28 or re.search(r"[\U00010000-\U0010ffff]", value) or "watching" in value.lower())) else 0
             low = (t + " " + cd + " " + value).lower()
             if any(bad in low for bad in BLACKLIST_SUBSTR):
                 self.stats["skipped_blacklist"] += 1
@@ -395,60 +396,127 @@ class Crawler:
             if (op, value) in seen:
                 continue
             seen.add((op, value))
-            out.append((pref, 0 if clickable else 1, idx, op, value))
+            out.append((pref, non_short, 0 if clickable else 1, idx, op, value))
         out.sort()
-        return [(op, v) for _, _, _, op, v in out[:self.max_per_page]]
+        return [(op, v) for _, _, _, _, op, v in out[:self.max_per_page]]
+
+    def normalize_entry(self):
+        serial, U, cfg = self.serial, self.U, self.cfg
+        A = self.A
+        pkg = self.pkg
+        A.reset_env(serial)
+        cfg["prep"](serial, pkg)
+        comp = "%s/%s" % (pkg, self.entry_comp)
+        try:
+            U.adb(serial, "shell", "am", "start", "-n", comp, timeout=30)
+        except Exception:
+            pass
+        time.sleep(2.5)
+        for _ in range(10):
+            try:
+                root = self.safe_dump(tries=2)
+            except Exception:
+                time.sleep(1.0)
+                continue
+            rpkg = root.get("package") or ""
+            if "permissioncontroller" in rpkg or "packageinstaller" in rpkg:
+                moved = False
+                for lbl in ("Allow", "While using the app", "ALLOW", "OK"):
+                    n = U.find_label(root, lbl)
+                    if n is not None:
+                        U.tap(serial, n)
+                        time.sleep(1.0)
+                        moved = True
+                        break
+                if not moved:
+                    U.back(serial)
+                    time.sleep(0.8)
+                continue
+            act_ok = U.activity_matches(serial, self.entry_comp)
+            if act_ok:
+                full_texts = " ".join(U.texts(root))
+                if "Got it" in full_texts and ("full screen" in full_texts.lower() or "swipe down" in full_texts.lower()):
+                    n = U.find_label(root, "Got it")
+                    if n is not None:
+                        U.tap(serial, n)
+                        time.sleep(1.2)
+                        continue
+                return True
+            moved = False
+            for lbl in ("Got it", "SKIP", "Skip", "NEXT", "Next", "DONE", "Done", "CONTINUE", "Continue"):
+                n = U.find_label(root, lbl)
+                if n is not None:
+                    U.tap(serial, n)
+                    time.sleep(1.2)
+                    moved = True
+                    break
+            try:
+                U.adb(serial, "shell", "am", "start", "-n", comp, timeout=30)
+                time.sleep(1.5 if moved else 2.0)
+            except Exception:
+                pass
+        try:
+            U.launch_app(serial, pkg, self.entry_comp, reset=False, resolve=not cfg.get("no_resolve", False))
+            time.sleep(2.0)
+        except Exception:
+            pass
+        return U.activity_matches(serial, self.entry_comp)
 
     def run(self):
-        serial, U, A, pkg = self.serial, self.U, self.A, self.pkg
-        # App-level prep identical to harness task prep (no fixtures, no tasks).
-        A.reset_env(serial)
-        self.cfg["prep"](serial, pkg)
-        if not self.cfg.get("prep_lands"):
-            U.launch_app(serial, pkg, self.entry_comp, reset=False,
-                         resolve=not self.cfg.get("no_resolve", False))
-        U.ensure_foreground(serial, pkg, self.entry_comp)
-        time.sleep(2.0)
-        self.dismiss_system_dialogs()
-
+        serial, U, pkg = self.serial, self.U, self.pkg
+        ok_entry = self.normalize_entry()
         root, cls = self.snapshot()
         entry_feat = self.extract_features(root, cls)
-        entry_pid = self.activity_short(cls)
+        entry_pid = self.activity_short(self.entry_comp)
         self.add_page(entry_pid, entry_feat, [])
-        print(f"[crawl] {self.app} entry_pid={entry_pid} label={entry_feat['label']!r}", flush=True)
+        print(f"[crawl] {self.app} entry_ok={ok_entry} entry_pid={entry_pid} actual_cls={cls} label={entry_feat['label']!r}", flush=True)
 
         queue = deque([entry_pid])
-        expanded = set()
-        cur_root, cur_cls = root, cls
+        queued = {entry_pid}
+        passes = {entry_pid: 0}
+        tried_map = {entry_pid: set()}
+
+        def requeue(p):
+            if p not in queued and passes.get(p, 0) < 3:
+                queue.append(p)
+                queued.add(p)
+                return True
+            return False
+
         while queue and self.time_left(25) and len(self.pages) < self.max_pages:
             pid = queue.popleft()
-            if pid in expanded or not self.time_left(25):
+            queued.discard(pid)
+            if passes.get(pid, 0) >= 3 or not self.time_left(25):
                 continue
-            if pid != entry_pid:
-                t_r = time.time()
-                if not self.restore_pid(pid, entry_pid):
-                    print(f"[crawl] +{self.elapsed():.0f}s skip pid={pid}: restore failed", flush=True)
-                    continue
-                cur_root, cur_cls = self.last_state
-                print(f"[crawl] +{self.elapsed():.0f}s restore pid={pid} took {time.time()-t_r:.1f}s", flush=True)
-            else:
-                cur_root, cur_cls = root, cls
-            expanded.add(pid)
-            self.stats["expanded_pages"] += 1
-            cands = self.candidates(cur_root)
-            print(f"[crawl] +{self.elapsed():.0f}s expand pid={pid} ({len(cands)} cands)", flush=True)
-            for op, value in cands:
-                if not self.time_left(20) or len(self.pages) >= self.max_pages:
+            t_r = time.time()
+            if not self.restore_pid(pid, entry_pid):
+                passes[pid] = passes.get(pid, 0) + 1
+                print(f"[crawl] +{self.elapsed():.0f}s pass fail for pid={pid} (pass {passes[pid]})", flush=True)
+                requeue(pid)
+                continue
+            cur_root, cur_cls = self.last_state
+            passes[pid] = passes.get(pid, 0) + 1
+            self.stats["expanded_pages"] = self.stats.get("expanded_pages", 0) + 1
+            cands_all = self.candidates(cur_root)
+            untried = [c for c in cands_all if c not in tried_map.setdefault(pid, set())]
+            print(f"[crawl] +{self.elapsed():.0f}s expand pid={pid} pass={passes[pid]} untried={len(untried)}/{len(cands_all)} restore_dt={time.time()-t_r:.1f}s", flush=True)
+            if not untried:
+                passes[pid] = 99
+                continue
+
+            for op, value in untried:
+                if not self.time_left(25) or len(self.pages) >= self.max_pages:
                     break
+                tried_map[pid].add((op, value))
                 step_t = time.time()
                 if not self.tap_locator(op, value, retries=1, root=cur_root):
-                    # locator not found on current screen: verify we are still on pid
                     try:
                         chk_root, chk_cls = self.snapshot()
                     except Exception:
-                        chk_root, chk_cls = None, None
+                        chk_root = None
                     if chk_root is None or self.match_page(chk_root, chk_cls) != pid:
                         if not self.restore_pid(pid, entry_pid):
+                            requeue(pid)
                             break
                         cur_root, cur_cls = self.last_state
                     else:
@@ -460,6 +528,7 @@ class Crawler:
                 except Exception as e:
                     print(f"[crawl] +{self.elapsed():.0f}s post-tap dump failed: {str(e)[:80]}", flush=True)
                     if not self.restore_pid(pid, entry_pid):
+                        requeue(pid)
                         break
                     cur_root, cur_cls = self.last_state
                     continue
@@ -469,40 +538,46 @@ class Crawler:
                     self.stats["external_app_backs"] += 1
                     self.U.back(serial)
                     time.sleep(0.6)
-                    root, full_cls = self.snapshot()
-                    rpkg = root.get("package") or ""
+                    try:
+                        root, full_cls = self.snapshot()
+                        rpkg = root.get("package") or ""
+                    except Exception:
+                        if not self.restore_pid(pid, entry_pid):
+                            requeue(pid)
+                            break
+                        cur_root, cur_cls = self.last_state
+                        continue
                 if "permissioncontroller" in rpkg or "packageinstaller" in rpkg:
                     self.dismiss_system_dialogs()
                     root, full_cls = self.snapshot()
 
                 dst_pid = self.match_page(root, full_cls)
                 is_new = False
-                if dst_pid is None:
-                    if len(self.pages) < self.max_pages:
-                        feat = self.extract_features(root, full_cls)
-                        dst_pid = self.make_pid(feat)
-                        new_path = self.meta[pid]["path"] + [(op, value)]
-                        self.add_page(dst_pid, feat, new_path)
+                if dst_pid is None and len(self.pages) < self.max_pages:
+                    feat = self.extract_features(root, full_cls)
+                    dst_pid = self.make_pid(feat)
+                    new_path = self.meta[pid]["path"] + [(op, value)]
+                    self.add_page(dst_pid, feat, new_path)
+                    tried_map.setdefault(dst_pid, set())
+                    if dst_pid not in queued:
                         queue.append(dst_pid)
-                        is_new = True
+                        queued.add(dst_pid)
+                    is_new = True
                 if dst_pid and dst_pid != pid:
                     self.add_edge(pid, dst_pid, op, value)
 
-                back_ok = True
-                if dst_pid == pid and self.signature_key(self.extract_features(root, full_cls)) in self.pid_by_key and self.pid_by_key[self.signature_key(self.extract_features(root, full_cls))] == pid:
-                    # stayed on the exact same page state; reuse current dump for next tap
+                sig_now = self.signature_key(self.extract_features(root, full_cls))
+                if dst_pid == pid and self.pid_by_key.get(sig_now) == pid:
                     cur_root, cur_cls = root, full_cls
                 else:
-                    back_ok = self.back_to_pid(pid)
+                    back_ok = self.back_to_pid(pid) or self.restore_pid(pid, entry_pid)
                     if not back_ok:
-                        back_ok = self.restore_pid(pid, entry_pid)
-                    if back_ok:
-                        cur_root, cur_cls = self.last_state
-                    else:
-                        print(f"[crawl] +{self.elapsed():.0f}s lost pid={pid} after {op}:{value!r}; stop expanding pid", flush=True)
+                        print(f"[crawl] +{self.elapsed():.0f}s could not return to pid={pid}; requeue for next pass", flush=True)
+                        requeue(pid)
                         break
+                    cur_root, cur_cls = self.last_state
                 self.stats["candidates_tried"] = self.stats.get("candidates_tried", 0) + 1
-                print(f"[crawl] +{self.elapsed():.0f}s pid={pid} {op}:{value[:30]!r} -> {dst_pid}{' (new)' if is_new else ''} back={back_ok} dt={time.time()-step_t:.1f}s", flush=True)
+                print(f"[crawl] +{self.elapsed():.0f}s pid={pid} {op}:{value[:28]!r} -> {dst_pid}{' (new)' if is_new else ''} dt={time.time()-step_t:.1f}s", flush=True)
 
         # Prune unreachable nodes and nodes never expanded that have broken incoming structure:
         # keep all nodes reachable from entry over recorded verified edges.
